@@ -1,5 +1,38 @@
 # Reconciliação cartão × lista nominal — C2–C7 (29/11/2026)
 
+## Retificação pós-integração — 29/11/2026, 20:25–20:33 BRT
+
+Depois que a `main` passou a conter os commits do Antigravity (`aeda56f`…`0b08ebe`) e o artefato
+`858e0b5d35c8dc7391d` foi construído a partir dela, a medição foi repetida na réplica PEC somente leitura
+(`BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ`, uma transação para cartão e lista), competência `2026-08`,
+CNES `2402750`, INE `0000181498`, com os **parâmetros reais de produção**:
+
+- cartão crônico: `chronicCareQuery` com a janela `assessmentCompetences` (`2026-05`..`2026-08`);
+- lista crônica: `chronicCareNominalQuery` com **um único mês**. O CTE `latest_link` do modo nominal colapsa a
+  série no primeiro mês da janela; passar quatro meses mede maio, não agosto. Foi esse parâmetro errado que
+  produziu a comparação inválida registrada abaixo;
+- cartão de C7: `preventiveCareSql` com a mesma janela de quatro meses; lista: `preventiveCareNominalSql` de um mês.
+
+| Indicador | Cartão | Lista (total) | Conjuntos | Resultado |
+|---|---|---|---|---|
+| C2 | 2520 / 97 = 25,9794% | 97 (2520 pontos) | 97 = 97 | Confere |
+| C3 | 2497 / 51 = 48,9608% | 51 (2497 pontos) | 51 = 51 | Confere |
+| C4 | 18515 / 21800 = 84,9312% | 218 | 218 = 218, interseção 218, sem duplicatas | Confere |
+| C5 | 47050 / 53000 = 88,7736% | 530 | 530 = 530, interseção 530, sem duplicatas | Confere |
+| C6 | 33600 / 44900 = 74,8330% | 449 | 449 = 449, interseção 449, sem duplicatas | Confere |
+| C7 | 47,9152 pontos ponderados / 100 (pesos A 20, B 30, C 30, D 20) | 638 (união) | A 393/126, B 77/44, C 576/230, D 126/78; interseção por prática igual à cardinalidade; união 638 = 638 | Confere |
+
+A API instalada confirma os mesmos valores: `GET /api/local/indicators` devolve C4 `18515/21800` e C7 `47,9152`;
+`GET /api/local/contributions` devolve `total` 218 (C4), 530 (C5), 449 (C6) e 638 (C7), com
+`practiceSummary.A = { weight: 20, eligible: 393, met: 126 }`.
+
+**Reclassificação da evidência anterior.** Os números 209/17875 (C4), 514/45800 (C5), 450/32925 (C6) e 45,03 (C7)
+foram medidos às 15:12–15:25, quando o serviço ainda rodava o artefato anterior à integração (`bdb1…`, código
+`2668a83`), e/ou em execuções separadas que não comparavam o mesmo código, a mesma janela e o mesmo instante.
+Eles não descrevem divergência entre cartão e lista no código atual: são **coincidência histórica** de versões
+diferentes e ficam registrados abaixo apenas como histórico.
+
+
 Escopo: leitura do PEC local pelo aplicativo em execução no ANTON-254 (`127.0.0.1:18185`), competência encerrada
 **2026-08**, equipe eSF `CNES 2402750 / INE 0000181498` (USF Ouro Verde), `sourceThrough` **2026-09-24**. Nenhuma
 escrita, nenhum DML/DDL, nenhum nome de cidadão registrado neste documento: só contagens agregadas.

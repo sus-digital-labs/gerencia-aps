@@ -164,15 +164,34 @@ export function maternalCarePublication(code: MaternalCareCode, month: string, c
 }
 
 export async function loadPecMaternalCare(scope: PecTeamScope, firstMonth: string, lastMonth: string, currentMonth: string) {
-  const inputs = [scope.cnes, scope.ine, `${firstMonth}-01`, `${lastMonth}-01`];
-  const child = await queryPEC<MaternalObservation>(childCareQuery, inputs);
-  const pregnancy = await queryPEC<MaternalObservation>(pregnancyCareQuery, inputs);
-  const sourceThrough = child[0]?.cutoff ?? pregnancy[0]?.cutoff ?? null;
+  const months: string[] = [];
+  for (let month = firstMonth; month <= lastMonth; month = shiftApsCompetence(month, 1)) months.push(month);
+  // A série de quatro meses numa consulta única leva C3 a ~84 s na fonte local (limite de 24 s);
+  // cada mês isolado fica em ~2 s (C2) e ~16 s (C3). Monta a série mês a mês, com duas consultas
+  // simultâneas por código, para não estourar o statement_timeout.
+  async function loadMonthByMonth(sql: string) {
+    const rows = new Map<string, MaternalObservation>();
+    let next = 0;
+    const workers = Array.from({ length: Math.min(2, months.length) }, async () => {
+      while (next < months.length) {
+        const month = months[next++];
+        const found = await queryPEC<MaternalObservation>(sql, [scope.cnes, scope.ine, `${month}-01`, `${month}-01`]);
+        const row = found.find(item => item.month === month) ?? found[0];
+        if (row) rows.set(month, row);
+      }
+    });
+    await Promise.all(workers);
+    return rows;
+  }
+  const [child, pregnancy] = await Promise.all([
+    loadMonthByMonth(childCareQuery), loadMonthByMonth(pregnancyCareQuery),
+  ]);
+  const sourceThrough = child.get(months[0])?.cutoff ?? pregnancy.get(months[0])?.cutoff ?? null;
   const byMonth = new Map<string, Record<MaternalCareCode, MaternalCareResult>>();
-  for (let month = firstMonth; month <= lastMonth; month = shiftApsCompetence(month, 1)) {
+  for (const month of months) {
     byMonth.set(month, {
-      C2: maternalCarePublication("C2", month, currentMonth, child[0]?.cutoff ?? null, child.find(row => row.month === month)),
-      C3: maternalCarePublication("C3", month, currentMonth, pregnancy[0]?.cutoff ?? null, pregnancy.find(row => row.month === month)),
+      C2: maternalCarePublication("C2", month, currentMonth, child.get(month)?.cutoff ?? null, child.get(month)),
+      C3: maternalCarePublication("C3", month, currentMonth, pregnancy.get(month)?.cutoff ?? null, pregnancy.get(month)),
     });
   }
   return { sourceThrough, byMonth };

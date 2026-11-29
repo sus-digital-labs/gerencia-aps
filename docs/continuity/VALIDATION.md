@@ -849,3 +849,23 @@ Enquanto esta execução instalava o artefato, outra frente publicou `aeda56f` (
 `2668a83` e **não** inclui esses dois commits; o trabalho deles foi preservado na linhagem e o WIP restante
 (16 entradas) não foi tocado. Quem instalar `aeda56f`/`c19e017` precisa repetir gate e build a partir de um
 worktree limpo desse commit.
+
+## Integração final das frentes na main (29/11/2026, 20:20–20:40 BRT)
+
+- **Revisão validada:** `main` em `0b08ebe` (Antigravity `aeda56f`..`0b08ebe` + Manus `6348f06`..`5355b1e`),
+  sem reset, sem limpeza destrutiva e com o WIP alheio preservado (6 arquivos modificados + 2 não versionados).
+- **Reconciliação pós-integração (Confere):** C4 218/18515, C5 530/47050, C6 449/33600 e C7 47,9152/100, com
+  conjuntos idênticos entre cartão e lista e a mesma união de 638 pessoas em C7. Detalhes e metodologia em
+  [reconciliação C2–C7](../13-saude-brasil-360/reconciliacao-c2-c7-2026-11-29.md). A evidência anterior
+  (209/17875 etc.) foi reclassificada como medição de artefato pré-integração.
+- **Correção de disponibilidade de C2/C3:** `loadPecMaternalCare` passou a consultar a fonte mês a mês (duas
+  consultas simultâneas por código) porque a série de quatro meses levava C3 a ~84 s na réplica contra o
+  `statement_timeout` de 24 s; mês isolado mede ~2,2 s (C2) e ~15,7 s (C3). Teste novo (`pec-maternal-care.test.ts`)
+  exige oito consultas para quatro meses e os quatro meses no `byMonth`.
+- **Gate completo** (`SUS_ANALYTICS_ARTIFACT_VOLUME=sus-analytics-web-anton254-artifact-858e0b5db35c8dc7391d bash
+  docker/test-pec-local.sh`): `exit 0`, `tsc` sem erros, Vitest `201 passed | 18 skipped`, Chromium C2–C7 desktop e
+  mobile (375x812 sem overflow), detector Impeccable zero achados, Deda runtime com 429, aborto, fallback 500 e
+  sanitização, SAW-01 e persistência da conta de enfermagem.
+- **Segredos:** Gitleaks nos cinco commits a publicar (`origin/main..HEAD`) sem achados. Na árvore, sete achados
+  não versionados (`docs/esus-pec/secrets/*.txt` e um log antigo, fora do índice do Git) e um falso positivo de
+  token CSS em `apps/frontend/src/local/deda-color-picker.tsx`. Nenhum segredo novo entra no commit.
