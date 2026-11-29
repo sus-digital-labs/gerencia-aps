@@ -343,7 +343,7 @@ export const preventiveCareNominalSql = `${preventiveCareBaseCtes}, person_summa
     pt.total_c, pt.met_c, pt.missing_sigtap_c,
     pt.total_d, pt.met_d, pt.missing_sigtap_d,
     total_count.total,
-    page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
+    page_rows.co_cidadao::text AS person, page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
     page_rows.status_a, page_rows.status_b, page_rows.status_c, page_rows.status_d,
     page_rows.met_count, page_rows.applicable_count
   FROM coverage cov CROSS JOIN practice_totals pt CROSS JOIN total_count LEFT JOIN page_rows ON true

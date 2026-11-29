@@ -806,7 +806,7 @@ app.get("/api/local/indicators", api(async req => {
 }));
 
 app.get("/api/local/roster", api(req => loadRoster(rosterRequestSchema.parse(req.query))));
-app.get("/api/local/contributions", api(req => loadContributions(contributionRequestSchema.parse(req.query))));
+app.get("/api/local/contributions", api(req => loadContributions(contributionRequestSchema.parse(req.query), principal(req))));
 app.get("/api/local/contributions/detail", api(req => loadContributionDetail(contributionDetailRequestSchema.parse(req.query))));
 app.use("/api/local/acs", acsRouter(sameOrigin, req => { const user = principal(req)!; return user.role === "admin" ? null : unitsForResource(user, "/local/acs/directory"); }));
 mountReportRoutes(app);

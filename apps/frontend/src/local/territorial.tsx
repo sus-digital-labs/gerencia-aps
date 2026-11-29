@@ -203,6 +203,10 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
   const selected = panel.data?.indicators.find(item => item.code === code)?.history.find(item => item.referenceMonth === month);
   const metrics=panel.data?.indicators.map(item=>({code:item.code,result:item.history.find(row=>row.referenceMonth===month)})) ?? [];
   const score=metrics.find(item=>item.code==="CVAT6")?.result;
+  const cvat1Result = metrics.find(item => item.code === "CVAT1")?.result;
+  const cvat2Result = metrics.find(item => item.code === "CVAT2")?.result;
+  const cvat3Result = metrics.find(item => item.code === "CVAT3")?.result;
+  const cvat4Result = metrics.find(item => item.code === "CVAT4")?.result;
   // Perfil RBAC e recurso nominal do PEC na unidade escolhida: sem os dois, o servidor recusa a lista.
   const canNominal = hasPermission(user, "page:lista-nominal") && scope.nominalAllowed;
   const canOpen = (href: string) => canOpenScreen(user, href);
@@ -235,6 +239,50 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
             linkFor={code => canOpen(`/indicador/${code}`) ? `/indicador/${code}?${scope.linkParams}` : null}
             items={panel.data.indicators.map(metric => ({ code: metric.code, name: INDICATOR_NAMES[metric.code], category: "CVAT",
               result: metric.history.find(item => item.referenceMonth === month) }))} />}
+          {(cvat3Result?.status === "READY" || cvat4Result?.status === "READY" || score) && (
+            <Card className="shadow-none">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Dimensões do Vínculo e Consolidação SIAPS (NT 30/2025)</CardTitle>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                <div className="rounded-lg bg-muted/60 px-3 py-2">
+                  <p className="text-xs font-semibold text-muted-foreground">Dimensão Cadastro (PEC local · CVAT3)</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
+                    {cvat3Result?.status === "READY" ? `${formatPecNumber.format(cvat3Result.value)}%` : "—"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    CI e CDT atualizados ≤ 24m
+                    {cvat1Result?.status === "READY" && cvat2Result?.status === "READY"
+                      ? ` · CI ${formatPecNumber.format(cvat1Result.value)}% · CDT ${formatPecNumber.format(cvat2Result.value)}%`
+                      : ""}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-muted/60 px-3 py-2">
+                  <p className="text-xs font-semibold text-muted-foreground">Dimensão Acompanhamento (PEC local · CVAT4)</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
+                    {cvat4Result?.status === "READY" ? `${formatPecNumber.format(cvat4Result.value)}%` : "—"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    ≥ 2 contatos nos últimos 12m (≥ 1 assistencial)
+                  </p>
+                </div>
+                <div className="rounded-lg border border-primary/25 bg-accent/50 px-3 py-2">
+                  <p className="text-xs font-semibold text-muted-foreground">Escore consolidado (NT 30/2025 · CVAT6)</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-primary">
+                    {score?.status === "READY" ? formatPecValue(score) : "Pendente de complementos"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {score?.status === "READY"
+                      ? (score.evidence?.map(e => `${e.label}: ${formatPecNumber.format(e.value)}`).join(" · ") || "Consolidado na competência.")
+                      : "Requer quadrimestre fechado + IBGE/SCNES, PBF/BPC e avaliações do Meu SUS Digital."}
+                    {score?.status !== "READY" && user?.role === "admin" && (
+                      <> <Link to="/administracao/importar-dados" className="font-medium text-primary underline underline-offset-4">Importar dados</Link></>
+                    )}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         {team && !canNominal && <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
           A lista nominal não está liberada para o seu perfil.</p>}
         {team && canNominal && <Card className="shadow-none">

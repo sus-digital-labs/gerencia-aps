@@ -389,7 +389,7 @@ scored AS (
 SELECT cov.cutoff, cov."attendanceHistoryStarts", cov."vaccinationCutoff",
   cov."installedSigtapMonths", cov."teamType",
   us.unfiltered_eligible, us.unverified_count, total_count.total,
-  page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area, page_rows.points,
+  page_rows.person::text AS person, page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area, page_rows.points,
   page_rows.consultation, page_rows.pressure, page_rows.anthropometry, page_rows.visits,
   page_rows.hemoglobin, page_rows.feet, page_rows.influenza
 FROM coverage cov CROSS JOIN unfiltered_stats us CROSS JOIN total_count LEFT JOIN page_rows ON true

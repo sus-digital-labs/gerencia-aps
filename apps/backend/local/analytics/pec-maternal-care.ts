@@ -190,6 +190,7 @@ type MaternalNominalRow = {
   earliest_begins: string | null;
   excluded_records: number | null;
   total: number | null;
+  person: string | null;
   name: string | null;
   birth_date: string | null;
   mother_name: string | null;
@@ -265,6 +266,7 @@ export async function loadMaternalContributions(input: PecTeamScope & {
       statuses[key] = flag ? "met" : "pending";
     }
     return [{
+      ...(row.person ? { person: String(row.person) } : {}),
       name: row.name,
       birthDate: row.birth_date,
       motherName: row.mother_name,

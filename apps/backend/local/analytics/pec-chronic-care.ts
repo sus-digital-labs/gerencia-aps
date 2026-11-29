@@ -123,6 +123,7 @@ type ChronicNominalRow = {
   unfiltered_eligible: number | null;
   unverified_count: number | null;
   total: number | null;
+  person: string | null;
   name: string | null;
   birth_date: string | null;
   mother_name: string | null;
@@ -203,6 +204,7 @@ export async function loadChronicContributions(input: PecTeamScope & {
       statuses[practice.id] = flag ? "met" : "pending";
     }
     return [{
+      ...(row.person ? { person: String(row.person) } : {}),
       name: row.name,
       birthDate: row.birth_date,
       motherName: row.mother_name,

@@ -367,7 +367,7 @@ SELECT c.cutoff::text AS cutoff, c.covered_since::text AS covered_since,
   scope.team_type, scope.is_eap, scope.team_qualified,
   cs.unfiltered_total, cs.earliest_begins, cs.excluded_records,
   total_count.total,
-  page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
+  page_rows.person::text AS person, page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
   page_rows.cohort_stage, page_rows.points,
   page_rows.a, page_rows.b, page_rows.c, page_rows.d, page_rows.e,
   page_rows.f, page_rows.g, page_rows.h, page_rows.i, page_rows.j, page_rows.k

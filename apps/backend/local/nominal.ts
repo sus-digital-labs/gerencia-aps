@@ -4,7 +4,10 @@ import { currentApsCompetence } from "@shared/aps-competence";
 import { isCarePracticeNominalCode, NOMINAL_METRIC_CODES } from "@shared/aps-indicators";
 import { isValidPracticeForIndicator } from "@shared/indicator-practices";
 import { pecTeamScopeSchema } from "@shared/pec-scope";
+import { canOpenScreen, satisfies } from "@shared/rbac-access";
+import { CARE_LINE_CODES, type CareLineCode } from "@shared/territorial-classification";
 import { apsCompetenceSchema } from "./indicators";
+import { authorizeResourceScope, type LocalPrincipal } from "./access";
 import { competenceEnd, loadIndicatorContributions } from "./analytics/pec-quality-source";
 import { loadB2Contributions } from "./analytics/pec-oral-care";
 import { loadM1Contributions } from "./analytics/pec-emulti-attendance";
@@ -27,6 +30,8 @@ export const contributionRequestSchema = rosterRequestSchema.extend({
   practice: z.string().regex(/^[A-Za-z_]{1,20}$/).optional(),
   search: z.string().trim().max(90).optional(),
   area: z.string().regex(/^(?:\d{2}|FA|unknown)$/).optional(),
+  territorialFilter: z.enum(["all", "tracked", "untracked", "outdated"]).optional(),
+  careLine: z.enum(["all", "with_care", "pending_care", "only_territorial", "insufficient", "C2", "C3", "C4", "C5", "C6", "C7"]).optional(),
 });
 
 /** Detalhe de uma linha da lista do CVAT: mesma competência e equipe da lista, um cidadão pelo id do PEC. */
@@ -60,7 +65,17 @@ export async function loadRoster(input: z.infer<typeof rosterRequestSchema>) {
   return { rows: names.slice(0, pageSize), page, hasNextPage: page < 500 && names.length > pageSize };
 }
 
-export async function loadContributions(input: z.infer<typeof contributionRequestSchema>) {
+function allowedCareLinesForUser(user: LocalPrincipal | undefined, cnes: string, ine: string): readonly CareLineCode[] {
+  if (!user) return [];
+  if (user.role === "admin") return CARE_LINE_CODES;
+  if (!canOpenScreen(user, "/indicadores-aps/esf-eap") && !satisfies(user.permissions, [["page:esf-eap"], ["module:indicadores-aps"]])) {
+    return [];
+  }
+  const scoped = authorizeResourceScope(user, "/local/contributions", { cnes, ine });
+  return scoped.allowed ? CARE_LINE_CODES : [];
+}
+
+export async function loadContributions(input: z.infer<typeof contributionRequestSchema>, user?: LocalPrincipal) {
   const currentMonth = currentApsCompetence();
   if (input.month >= currentMonth) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A lista do indicador exige competência encerrada." });
@@ -74,7 +89,8 @@ export async function loadContributions(input: z.infer<typeof contributionReques
     if (typeCode !== "70" && typeCode !== "76") {
       throw new TRPCError({ code: "FORBIDDEN", message: "Esta lista do CVAT se aplica a eSF e eAP." });
     }
-    return loadCvatContributions({ ...input, pageSize, code });
+    const allowedCareLines = user ? allowedCareLinesForUser(user, input.cnes, input.ine) : [];
+    return loadCvatContributions({ ...input, pageSize, code, currentMonth, allowedCareLines });
   }
   const primaryTeamCodes = ["C1", "C2", "C3", "C4", "C5", "C6", "C7"];
   const expectedTypes = primaryTeamCodes.includes(code) ? ["70", "76"] : code === "M1" ? ["72"] : ["71"];

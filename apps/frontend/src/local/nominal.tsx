@@ -1,8 +1,14 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Activity, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   Clock3, Download, FileText, FilterX, Home, Info, Ruler, Search, Smile, Stethoscope, Syringe, XCircle,
 } from "lucide-react";
+import {
+  CARE_LINE_CODES, CARE_LINE_STATE_LABELS, TERRITORIAL_AXIS_LABELS,
+  type CareLineCode, type CareLineFilter, type CareLineTag, type ClinicalEvidenceStatus,
+  type CvatAxisSummary, type TerritorialAxisFilter, type TerritorialAxisState,
+} from "@shared/territorial-classification";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { hasPermission } from "@/lib/access";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +51,13 @@ type NominalRowItem = {
   contactsCount?: number | null;
   lastContactDate?: string | null;
   hasCareContact?: boolean | null;
+  territorialAxis?: {
+    code: TerritorialAxisState;
+    label: string;
+    tracked: boolean;
+  };
+  careLines?: CareLineTag[];
+  clinicalEvidence?: ClinicalEvidenceStatus;
 };
 type NominalResult = Omit<NominalPage, "rows"> & {
   rows: NominalRowItem[];
@@ -52,6 +65,7 @@ type NominalResult = Omit<NominalPage, "rows"> & {
   teamType?: "70" | "76";
   eapAutoCredit?: boolean;
   practiceSummary?: Record<"A" | "B" | "C" | "D", { weight: 20 | 30 | 30 | 20; eligible: number; met: number }>;
+  axisSummary?: CvatAxisSummary;
 };
 
 const formatDateBr = (iso: string | null | undefined) =>
@@ -240,9 +254,89 @@ function PracticePill({ item, highlighted, eapAutoCredit = false }: { item: Nomi
   );
 }
 
-function NominalRows({ team, month, code, contribution, practice, search, area, page, setPage }: {
+function TerritorialAxisBadge({ code }: { code?: TerritorialAxisState }) {
+  if (!code) return null;
+  const tone = code === "ter_updated_tracked"
+    ? "border-status-ok/40 bg-status-ok/10 text-status-ok-text"
+    : code === "ter_updated_untracked"
+      ? "border-status-warn/70 bg-status-warn/15 text-status-warn-text"
+      : "border-status-danger/35 bg-status-danger/10 text-destructive-text";
+  const Icon = code === "ter_updated_tracked" ? CheckCircle2 : code === "ter_updated_untracked" ? Clock3 : AlertTriangle;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${tone}`}>
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{TERRITORIAL_AXIS_LABELS[code]}</span>
+    </span>
+  );
+}
+
+function CareLineTagsCell({ row, month, cnes, ine }: {
+  row: NominalRowItem; month: string; cnes: string; ine: string;
+}) {
+  const tags = row.careLines ?? [];
+  const scopeParams = new URLSearchParams({ cnes, ine, month, tab: "nominal" }).toString();
+  if (tags.length > 0) {
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {tags.map(tag => {
+          const tone = tag.state === "eligible_met"
+            ? "border-status-ok/40 bg-status-ok/10 text-status-ok-text"
+            : tag.state === "eligible_partial"
+              ? "border-status-warn/70 bg-status-warn/15 text-status-warn-text"
+              : tag.state === "eligible_pending"
+                ? "border-status-danger/35 bg-status-danger/10 text-destructive-text"
+                : "border-border bg-muted text-muted-foreground";
+          const Icon = tag.state === "eligible_met"
+            ? CheckCircle2
+            : tag.state === "eligible_partial"
+              ? AlertTriangle
+              : tag.state === "eligible_pending"
+                ? XCircle
+                : Info;
+          return (
+            <Link
+              key={tag.code}
+              to={`/indicador/${tag.code}?${scopeParams}`}
+              title={`${tag.label} · ${CARE_LINE_STATE_LABELS[tag.state]} (${tag.numerator}/${tag.denominator}) — abrir lista nominal`}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-opacity hover:opacity-85 ${tone}`}
+            >
+              <Icon className="size-3 shrink-0" aria-hidden="true" />
+              <span>{tag.label}</span>
+              <span className="tabular-nums opacity-85">({tag.numerator}/{tag.denominator})</span>
+            </Link>
+          );
+        })}
+      </div>
+    );
+  }
+  if (row.clinicalEvidence === "source_unavailable") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+        <Info className="size-3 shrink-0" aria-hidden="true" />
+        <span>Fonte clínica indisponível ou não autorizada</span>
+      </span>
+    );
+  }
+  if (row.clinicalEvidence === "insufficient_evidence_missing_ci") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-status-warn/70 bg-status-warn/15 px-2 py-0.5 text-xs font-medium text-status-warn-text">
+        <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+        <span>Evidência insuficiente (sem CI no PEC)</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+      <span>Sem linha C2–C7 elegível observada</span>
+    </span>
+  );
+}
+
+function NominalRows({ team, month, code, contribution, practice, search, area, territorialFilter, careLine, page, setPage }: {
   team: PecTeam; month: string; code?: NominalMetricCode; contribution?: ContributionFilter;
-  practice?: string; search: string; area: string; page: number; setPage: (page: number) => void;
+  practice?: string; search: string; area: string;
+  territorialFilter?: TerritorialAxisFilter; careLine?: CareLineFilter;
+  page: number; setPage: (page: number) => void;
 }) {
   // A página exibida fica na tela enquanto a próxima carrega: os botões de paginação não remontam e o foco permanece.
   const [loaded, setLoaded] = useState<{ page: number; result: NominalResult }>();
@@ -271,13 +365,15 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
       if (practice) params.set("practice", practice);
       if (search) params.set("search", search);
       if (area) params.set("area", area);
+      if (isCvat && territorialFilter && territorialFilter !== "all") params.set("territorialFilter", territorialFilter);
+      if (isCvat && careLine && careLine !== "all") params.set("careLine", careLine);
     }
     setError(undefined);
     pecJson<NominalResult>(code ? "contributions" : "roster", params, controller.signal)
       .then(data => { if (!controller.signal.aborted) setLoaded({ page, result: data }); })
       .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure); });
     return () => controller.abort();
-  }, [attempt, cnes, ine, month, page, code, contribution, practice, search, area]);
+  }, [attempt, cnes, ine, month, page, code, contribution, practice, search, area, isCvat, territorialFilter, careLine]);
 
   // Se a nova página desabilitou o botão que tinha o foco (primeira ou última página), o foco vai para a legenda da tabela.
   const captionRef = useRef<HTMLTableCaptionElement>(null);
@@ -300,7 +396,7 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
     }
     return <PecErrorNotice error={error} onRetry={() => setAttempt(attempt + 1)} />;
   }
-  if (!result) return <TableSkeleton rows={6} columns={isCvat ? 6 : isCarePractices ? 6 : 4} label="Consultando o PEC local…" />;
+  if (!result) return <TableSkeleton rows={6} columns={isCvat ? 7 : isCarePractices ? 6 : 4} label="Consultando o PEC local…" />;
   if (result.rows.length === 0 && page === 1 && !loadingPage) {
     return (
       <p role="status" className="p-6 text-sm text-muted-foreground">
@@ -347,6 +443,75 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
           </div>
         </dl>
       )}
+      {isCvat && result.axisSummary && (
+        <div className="space-y-2 rounded-xl border bg-card p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-foreground">
+              Classificação em dois eixos no recorte inteiro ({formatPecNumber.format(result.axisSummary.totalInScope)} cidadãos)
+            </span>
+            <span className="text-muted-foreground">
+              Eixo A (Vínculo/Cadastro) e Eixo B (Linhas C2–C7, multi-etiquetas) são independentes.
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg bg-muted/60 px-2.5 py-2">
+              <p className="text-muted-foreground">Eixo A · Em dia e acompanhados</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-status-ok-text">
+                {formatPecNumber.format(result.axisSummary.axisA.updatedTracked)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-muted/60 px-2.5 py-2">
+              <p className="text-muted-foreground">Eixo A · Cadastro OK, acomp. pendente</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-status-warn-text">
+                {formatPecNumber.format(result.axisSummary.axisA.updatedUntracked)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-muted/60 px-2.5 py-2">
+              <p className="text-muted-foreground">Eixo B · Com linha C2–C7 (com pendência)</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-foreground">
+                {formatPecNumber.format(result.axisSummary.axisB.withCareLine)}
+                <span className="ml-1 font-normal text-destructive-text">
+                  ({formatPecNumber.format(result.axisSummary.axisB.withPendingCareLine)} pend.)
+                </span>
+              </p>
+            </div>
+            <div className="rounded-lg bg-muted/60 px-2.5 py-2">
+              <p className="text-muted-foreground">
+                {result.axisSummary.axisB.undeterminedDueToSource > 0
+                  ? "Eixo B · Fonte indisponível / sem CI"
+                  : "Eixo B · Sem linha C2–C7 observada (CI válido)"}
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums text-foreground">
+                {result.axisSummary.axisB.undeterminedDueToSource > 0
+                  ? formatPecNumber.format(result.axisSummary.axisB.undeterminedDueToSource)
+                  : formatPecNumber.format(result.axisSummary.axisB.withoutObservedCareLineWithCi)}
+                {result.axisSummary.axisB.insufficientCiEvidence > 0 && (
+                  <span className="ml-1.5 font-normal text-status-warn-text">
+                    · {formatPecNumber.format(result.axisSummary.axisB.insufficientCiEvidence)} sem CI
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+          {result.axisSummary.axisB.authorized && (
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
+              <span>Linhas observadas no recorte:</span>
+              {CARE_LINE_CODES.map(c => (
+                <span key={c}><strong className="text-foreground">{c}</strong>: {formatPecNumber.format(result.axisSummary!.axisB.byLine[c] ?? 0)}</span>
+              ))}
+            </p>
+          )}
+          {result.axisSummary.axisB.unavailableLines.length > 0 && (
+            <p role="status" className="flex items-start gap-1.5 rounded-md border border-status-warn/60 bg-status-warn/10 px-2.5 py-1.5 text-status-warn-text">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Linhas sem avaliação completa neste recorte ({result.axisSummary.axisB.unavailableLines.map(item => item.code).join(", ")}):{" "}
+                {result.axisSummary.axisB.unavailableLines[0]?.reason ?? "Fonte clínica ou permissão indisponível."} Nesses casos o cidadão nunca é classificado como “não elegível”.
+              </span>
+            </p>
+          )}
+        </div>
+      )}
       {effectiveTeamType === "76" && isCarePractices && code !== "C7" && (
         <p role="note" className="flex items-start gap-2 rounded-lg border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -385,7 +550,8 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
               {isCarePractices && <TableHead>Boas práticas (checklist)</TableHead>}
               {isCvat && (
                 <>
-                  <TableHead>Cadastro (CI / CDT)</TableHead>
+                  <TableHead>Eixo A · Vínculo / Cadastro</TableHead>
+                  <TableHead>Eixo B · Linhas de Cuidado (C2–C7)</TableHead>
                   <TableHead>Acompanhamento / Motivo</TableHead>
                 </>
               )}
@@ -424,7 +590,7 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
               const StatusIcon = isComplete ? CheckCircle2 : isPartial ? AlertTriangle : den === 0 ? Info : Clock3;
               const open = Boolean(row.person && expanded.has(row.person));
               const detailId = `cvat-detail-${row.person ?? index}`;
-              const columns = 3 + (isCarePractices ? 1 : 0) + (isCvat ? 2 : 0) + (code ? 2 : 0) + (isCvat ? 1 : 0);
+              const columns = 3 + (isCarePractices ? 1 : 0) + (isCvat ? 3 : 0) + (code ? 2 : 0) + (isCvat ? 1 : 0);
               const visiblePractices = (row.practices ?? []).filter(item => item.status !== "not_applicable");
               const pct = den > 0 ? Math.min(100, Math.round((num / den) * 100)) : 0;
               const barTone = isComplete ? "bg-status-ok" : isPartial ? "bg-status-warn" : "bg-status-danger";
@@ -476,20 +642,22 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
                   )}
                   {isCvat && (
                     <>
-                      <TableCell className="min-w-[220px] whitespace-normal">
+                      <TableCell className="min-w-[240px] whitespace-normal">
                         <div className="flex flex-col gap-1">
+                          <TerritorialAxisBadge code={row.territorialAxis?.code} />
                           <FormStatusPill label="CI" date={row.individualDate} current={row.individualCurrent} />
                           <FormStatusPill label="CDT" date={row.householdDate} current={row.householdCurrent} />
                         </div>
                       </TableCell>
+                      <TableCell className="min-w-[230px] whitespace-normal">
+                        <CareLineTagsCell row={row} month={month} cnes={cnes} ine={ine} />
+                      </TableCell>
                       <TableCell className="min-w-[220px] whitespace-normal text-xs text-foreground">
                         <p className="font-medium text-foreground">{reason}</p>
-                        {code === "CVAT4" && (
-                          <p className="mt-1 text-muted-foreground">
-                            Contatos (12m): <strong className="tabular-nums text-foreground">{row.contactsCount ?? 0}</strong>
-                            {row.lastContactDate ? ` · Último em ${formatDateBr(row.lastContactDate)}` : ""}
-                          </p>
-                        )}
+                        <p className="mt-1 text-muted-foreground">
+                          Contatos (12m): <strong className="tabular-nums text-foreground">{row.contactsCount ?? 0}</strong>
+                          {row.lastContactDate ? ` · Último em ${formatDateBr(row.lastContactDate)}` : ""}
+                        </p>
                       </TableCell>
                     </>
                   )}
@@ -599,6 +767,8 @@ export function NominalTable({
   const [areaInput, setAreaInput] = useState("");
   const [search, setSearch] = useState("");
   const [area, setArea] = useState("");
+  const [territorialFilter, setTerritorialFilter] = useState<TerritorialAxisFilter>("all");
+  const [careLine, setCareLine] = useState<CareLineFilter>("all");
   const [practice, setPractice] = useState(initialPractice);
   const [localContribution, setLocalContribution] = useState<ContributionFilter | "">(initialContribution ?? "");
   const [exporting, setExporting] = useState(false);
@@ -609,6 +779,7 @@ export function NominalTable({
     setPage(1);
   }, [initialPractice, practiceSelectionVersion]);
 
+  const isCvatCode = Boolean(code?.startsWith("CVAT"));
   const isCarePractices = isCarePracticeNominalCode(code);
   const practiceOptions = getIndicatorPractices(code);
   const activeContribution = contribution ?? (localContribution || undefined);
@@ -630,6 +801,8 @@ export function NominalTable({
         if (activePractice) params.set("practice", activePractice);
         if (search) params.set("search", search);
         if (area) params.set("area", area);
+        if (isCvatCode && territorialFilter !== "all") params.set("territorialFilter", territorialFilter);
+        if (isCvatCode && careLine !== "all") params.set("careLine", careLine);
         const batch = await fetchContributionsCsvPage(params);
         const batchTeamType = batch.teamType ?? (batch.eapAutoCredit ? "76" : team.typeCode);
         allRows.push(...batch.rows.map(row => ({ ...row, batchTeamType })));
@@ -644,7 +817,7 @@ export function NominalTable({
       const headers = [
         "Cidadão", "Nome da mãe", "Nascimento", "Idade", "Microárea", "Prioritário",
         ...(isCarePractices ? practiceOptions.map(option => option.shortLabel) : []),
-        ...(isCvat ? ["CI em dia", "Data CI", "CDT em dia", "Data CDT", "Contatos 12m", "Último contato", "Motivo"] : []),
+        ...(isCvat ? ["Eixo A (Vínculo)", "Eixo B (Linhas C2-C7)", "Evidência clínica", "CI em dia", "Data CI", "CDT em dia", "Data CDT", "Contatos 12m", "Último contato", "Motivo"] : []),
         "Situação", "Numerador", "Denominador",
       ];
       const lines = [
@@ -671,6 +844,15 @@ export function NominalTable({
               return practiceDisplayText(itemStatus, eapCredit);
             }) : []),
             ...(isCvat ? [
+              row.territorialAxis?.label ?? "",
+              (row.careLines ?? []).map(tag => `${tag.code}:${CARE_LINE_STATE_LABELS[tag.state]}(${tag.numerator}/${tag.denominator})`).join(" | ") || "Nenhuma linha observada",
+              row.clinicalEvidence === "insufficient_evidence_missing_ci"
+                ? "Evidência insuficiente (sem CI)"
+                : row.clinicalEvidence === "source_unavailable"
+                  ? "Fonte clínica indisponível/restrita"
+                  : row.clinicalEvidence === "no_observed_line_with_ci"
+                    ? "Sem linha C2-C7 com CI válido"
+                    : "Linhas verificadas",
               row.individualCurrent ? "Sim" : "Não",
               formatDateBr(row.individualDate),
               row.householdCurrent ? "Sim" : "Não",
@@ -839,6 +1021,46 @@ export function NominalTable({
                 </select>
               </label>
             )}
+            {isCvatCode && (
+              <>
+                <label className="w-full space-y-1 text-xs font-semibold text-muted-foreground sm:w-56">
+                  Eixo A · Vínculo / Cadastro
+                  <select
+                    value={territorialFilter}
+                    onChange={event => {
+                      setTerritorialFilter(event.target.value as TerritorialAxisFilter);
+                      setPage(1);
+                    }}
+                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm font-normal text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11"
+                  >
+                    <option value="all">Todas as situações territoriais</option>
+                    <option value="tracked">Cadastro OK e acompanhado</option>
+                    <option value="untracked">Cadastro OK, acomp. pendente</option>
+                    <option value="outdated">Cadastro ausente/defasado (&gt;24m)</option>
+                  </select>
+                </label>
+                <label className="w-full space-y-1 text-xs font-semibold text-muted-foreground sm:w-60">
+                  Eixo B · Linha de Cuidado
+                  <select
+                    value={careLine}
+                    onChange={event => {
+                      setCareLine(event.target.value as CareLineFilter);
+                      setPage(1);
+                    }}
+                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm font-normal text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11"
+                  >
+                    <option value="all">Todas as linhas</option>
+                    <option value="with_care">Com linha C2–C7 elegível</option>
+                    <option value="pending_care">Com pendência em C2–C7</option>
+                    <option value="only_territorial">Sem linha C2–C7 observada (CI válido)</option>
+                    <option value="insufficient">Evidência insuficiente (sem CI)</option>
+                    {CARE_LINE_CODES.map(c => (
+                      <option key={c} value={c as CareLineCode}>Apenas elegíveis em {c}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label className="w-36 space-y-1 text-xs font-semibold text-muted-foreground">
               Microárea
               <Input
@@ -851,7 +1073,7 @@ export function NominalTable({
               />
             </label>
             <Button type="submit" size="sm" className="max-sm:min-h-11">Filtrar lista</Button>
-            {(search || area || searchInput || areaInput || (!lockedPractice && practice !== initialPractice) || (contribution === undefined && localContribution !== (initialContribution ?? ""))) && (
+            {(search || area || searchInput || areaInput || territorialFilter !== "all" || careLine !== "all" || (!lockedPractice && practice !== initialPractice) || (contribution === undefined && localContribution !== (initialContribution ?? ""))) && (
               <Button
                 type="button"
                 variant="ghost"
@@ -862,6 +1084,8 @@ export function NominalTable({
                   setAreaInput("");
                   setSearch("");
                   setArea("");
+                  setTerritorialFilter("all");
+                  setCareLine("all");
                   if (!lockedPractice) setPractice(initialPractice);
                   if (contribution === undefined) setLocalContribution(initialContribution ?? "");
                   setPage(1);
@@ -873,8 +1097,8 @@ export function NominalTable({
           </form>
         )}
         <NominalRows
-          key={`${search}/${area}/${activeContribution ?? ""}/${activePractice ?? ""}`}
-          {...{ team, month, code, contribution: activeContribution, practice: activePractice, search, area, page, setPage }}
+          key={`${search}/${area}/${territorialFilter}/${careLine}/${activeContribution ?? ""}/${activePractice ?? ""}`}
+          {...{ team, month, code, contribution: activeContribution, practice: activePractice, search, area, territorialFilter: isCvatCode ? territorialFilter : undefined, careLine: isCvatCode ? careLine : undefined, page, setPage }}
         />
       </CardContent>
     </Card>

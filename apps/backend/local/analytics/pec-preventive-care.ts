@@ -176,6 +176,7 @@ type PreventiveNominalRow = {
   met_d: number | null;
   missing_sigtap_d: number | null;
   total: number | null;
+  person: string | null;
   name: string | null;
   birth_date: string | null;
   mother_name: string | null;
@@ -259,6 +260,7 @@ export async function loadPreventiveContributions(input: PecTeamScope & {
       D: row.status_d ?? "not_applicable",
     });
     return [{
+      ...(row.person ? { person: String(row.person) } : {}),
       name: row.name,
       birthDate: row.birth_date,
       motherName: row.mother_name,
