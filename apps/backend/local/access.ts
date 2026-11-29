@@ -27,7 +27,7 @@ export function canonicalApiPath(path: string) {
 export function apiPathAllowed(path: string) {
   return /^\/trpc\/[A-Za-z0-9.,_-]+$/.test(path) || canonicalApiPath(path);
 }
-export const nominalRoutePaths = ["/local/roster", "/local/contributions", "/local/contributions/detail", "/local/quality-list", "/local/territory", "/local/womens-health", "/local/vigilance", "/local/acs/timeline", "/local/acs/tasks"] as const;
+export const nominalRoutePaths = ["/local/roster", "/local/contributions", "/local/contributions/detail", "/local/quality-list", "/local/territory", "/local/womens-health", "/local/vigilance", "/local/acs/timeline", "/local/acs/tasks", "/local/acs/active-search"] as const;
 const nominalRoutes = new Set<string>(nominalRoutePaths);
 export function isNominalRoute(path: string) { return nominalRoutes.has(path); }
 export function assignmentAllowsPath(resources: string[], path: string): boolean {

@@ -27,6 +27,7 @@ const LocalChangePassword = screen(() => import("./local/change-password"), "Loc
 const PendingApprovalsPage = screen(() => import("./local/pending-approvals"), "PendingApprovalsPage");
 const PecIndicatorPage = screen(() => import("./local/indicator"), "PecIndicatorPage");
 const PecAcsPage = screen(() => import("./local/acs"), "PecAcsPage");
+const PecAcsActiveSearchPage = screen(() => import("./local/acs-active-search"), "PecAcsActiveSearchPage");
 const PecReportsPage = screen(() => import("./local/reports"), "PecReportsPage");
 const FeedbackImportPage = screen(() => import("./local/territorial"), "FeedbackImportPage");
 const PecTerritorialPage = screen(() => import("./local/territorial"), "PecTerritorialPage");
@@ -94,6 +95,7 @@ export default function App() {
                 <Route path="vinculos" element={<RequireScreen><PecTerritorialPage /></RequireScreen>} />
                 <Route path="cvat" element={<RequireScreen><PecTerritorialPage /></RequireScreen>} />
                 <Route path="acs" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
+                <Route path="acs/busca-ativa" element={<RequireScreen><PecAcsActiveSearchPage /></RequireScreen>} />
                 <Route path="acs/ranking" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
                 <Route path="acs/timeline" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
                 <Route path="acs/tarefas" element={<RequireScreen><PecAcsPage /></RequireScreen>} />

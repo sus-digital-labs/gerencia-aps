@@ -23,6 +23,7 @@ import type {
 import type { loadAcsTasks } from "../../../backend/local/acs-tasks";
 import type { AcsGoalMetric, loadAcsGoals } from "../../../backend/local/acs-goals";
 import { VisitRows, VisitsWorkspace } from "./acs-visits";
+import { AcsActiveSearchWorkspace } from "./acs-active-search";
 import { GeographicGrid } from "./geographic-grid";
 import { formatPecNumber, pecJson } from "./pec";
 import { SectionSkeleton } from "@/components/loading/skeletons";
@@ -67,6 +68,7 @@ function completionRate(completed: number, recorded: number) {
 
 const acsTabs = [
   { id: "visitas", label: "Visitas", icon: Table2 },
+  { id: "busca-ativa", label: "Busca ativa", icon: Search },
   { id: "mapa", label: "Mapa", icon: MapPin },
   { id: "producao", label: "Produção", icon: BarChart2 },
   { id: "acs", label: "ACS com visitas", icon: Users },
@@ -1028,7 +1030,11 @@ export function PecAcsPage() {
             ))}
           </TabsList>
           <TabsContent value={tab} className="mt-6 space-y-4">
-            <Data query={directory} title="Não foi possível carregar unidades e equipes do PEC">{data => tab === "visitas" || tab === "historico" ? <VisitsWorkspace key={tab} directory={data} initial={search} mode={tab === "historico" ? "history" : "visits"} /> : <ScopedAcs directory={data} page={page} tab={tab} />}</Data>
+            <Data query={directory} title="Não foi possível carregar unidades e equipes do PEC">{data => tab === "visitas" || tab === "historico"
+              ? <VisitsWorkspace key={tab} directory={data} initial={search} mode={tab === "historico" ? "history" : "visits"} />
+              : tab === "busca-ativa"
+                ? <AcsActiveSearchWorkspace directory={data} />
+                : <ScopedAcs directory={data} page={page} tab={tab} />}</Data>
           </TabsContent>
         </Tabs> : <Data query={directory} title="Não foi possível carregar unidades e equipes do PEC">{data => page.path === "/acs/timeline" ? <VisitsWorkspace directory={data} initial={search} /> : <ScopedAcs directory={data} page={page} />}</Data>}
       </div>

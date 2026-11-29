@@ -38,6 +38,7 @@ const urlToPageName: Record<string, string> = {
   '/vinculos': 'TerritorialLinks',
   '/cvat': 'TerritorialLinks',
   '/acs': 'ACSManagement',
+  '/acs/busca-ativa': 'ACSActiveSearch',
   '/acs/ranking': 'ACSRanking',
   '/acs/timeline': 'ACSTimeline',
   '/acs/tarefas': 'PendingTasks',
@@ -108,8 +109,11 @@ const navigation: NavigationItem[] = [
     group: 'Território e ACS',
     subItems: [
       { name: 'Visitas e ACS', href: 'ACSManagement' },
-      ...(IS_LOCAL_PEC ? [{ name: 'Cidadãos Visitados', href: '/cidadaos-visitados' },
-        { name: 'Desempenho por microárea', href: '/desempenho-por-microarea' }] : []),
+      ...(IS_LOCAL_PEC ? [
+        { name: 'Busca ativa unificada', href: '/acs/busca-ativa' },
+        { name: 'Cidadãos Visitados', href: '/cidadaos-visitados' },
+        { name: 'Desempenho por microárea', href: '/desempenho-por-microarea' },
+      ] : []),
       { name: 'Ranking ACS', href: 'ACSRanking' },
       { name: 'Histórico de visitas', href: 'ACSTimeline' },
       { name: 'Tarefas Pendentes', href: 'PendingTasks' },

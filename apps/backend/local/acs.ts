@@ -7,6 +7,10 @@ import {
   loadAcsDirectory, loadAcsMap, loadAcsOverview, loadAcsRanking, loadAcsTimeline,
 } from "./acs-visits";
 import { acsTaskUpdateSchema, loadAcsTasks, updateAcsTask } from "./acs-tasks";
+import {
+  acsActiveSearchSchema, acsActiveSearchTaskSchema, createOrUpdateActiveSearchTask, loadAcsActiveSearch,
+} from "./acs-active-search";
+import type { LocalPrincipal } from "./users";
 import { acsGoalCreateSchema, createAcsGoal, deleteAcsGoal, loadAcsGoals } from "./acs-goals";
 
 function endpoint(load: (req: Request) => unknown | Promise<unknown>): RequestHandler {
@@ -25,7 +29,11 @@ function endpoint(load: (req: Request) => unknown | Promise<unknown>): RequestHa
   };
 }
 
-export function acsRouter(sameOrigin: (req: Request) => boolean, userUnits: (req: Request) => string[] | null) {
+export function acsRouter(
+  sameOrigin: (req: Request) => boolean,
+  userUnits: (req: Request) => string[] | null,
+  currentUser?: (req: Request) => LocalPrincipal | undefined,
+) {
   const router = Router();
   router.get("/directory", endpoint(async req => {
     const directory = await loadAcsDirectory();
@@ -40,6 +48,14 @@ export function acsRouter(sameOrigin: (req: Request) => boolean, userUnits: (req
   router.get("/ranking", endpoint(req => loadAcsRanking(acsRankingSchema.parse(req.query))));
   router.get("/timeline", endpoint(req => loadAcsTimeline(acsTimelineSchema.parse(req.query))));
   router.get("/tasks", endpoint(req => loadAcsTasks(acsTasksSchema.parse(req.query))));
+  router.get("/active-search", endpoint(req => loadAcsActiveSearch(acsActiveSearchSchema.parse(req.query), currentUser?.(req))));
+  router.post("/active-search/task", (req, res, next) => {
+    if (!sameOrigin(req) || !req.is("application/json")) {
+      res.status(403).json({ message: "Abra a Busca Ativa para criar ou atualizar uma tarefa." });
+      return;
+    }
+    next();
+  }, json({ limit: "2kb" }), endpoint(req => createOrUpdateActiveSearchTask(acsActiveSearchTaskSchema.parse(req.body))));
   router.get("/goals", endpoint(req => loadAcsGoals(acsScopeSchema.parse(req.query))));
   router.post("/goals", (req, res, next) => {
     if (!sameOrigin(req) || !req.is("application/json")) {
