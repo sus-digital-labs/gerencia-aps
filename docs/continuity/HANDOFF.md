@@ -1,5 +1,21 @@
 # Handoff da entrega local
 
+## Fechamento das Fases 1–7 de Paridade e Deda/Zuza em 29/11/2026
+
+Entrega concluída e ativada no ambiente local sobre o artefato **`sus-analytics-web-anton254-artifact-bdb18b6a770ef301284f`** (`sus-analytics-web-anton254-release-c1941d34cb4e8cc94331`) em `127.0.0.1:18185` (`https://esus-aps-360.dmpec.com.br/`), com rollback preservado em **`sus-analytics-web-anton254-release-1c5566691fd973b22aac`** (`SUS_ANALYTICS_ROLLBACK=1 bash docker/up-local.sh`). Revisão Git integrada em `main`: `fc6deb3` (`a375b12..fc6deb3`). Ver [PARITY-MATRIX](PARITY-MATRIX.md) e [VALIDATION](VALIDATION.md#fechamento-das-fases-17-em-29112026).
+
+- **Escopo entregue e validado localmente:**
+  - **Fase 1 (`a375b12`) — Fronteira definitiva Deda/Zuza:** bloqueio de PII/CPF/CNS, anexos, pedidos de leitura/abertura de relatórios/downloads, OCR/screenshot/DOM e validação em `/support` antes de qualquer modelo (remoto Z.ai ou Ollama local).
+  - **Fase 2 (`aeda56f`) — `/vinculos` em dois eixos:** Eixo A (`Cadastro em dia e acompanhado` / `Cadastro OK, acomp. pendente` / `Cadastro ausente ou defasado`) × Eixo B (múltiplas etiquetas `C2–C7` com os 6 estados explícitos, filtros server-side e `axisSummary`, guarda RBAC clínica e card de Dimensões do Vínculo NT 30/2025).
+  - **Fase 3 (`c19e017`) — `/acs/busca-ativa`:** busca ativa unificada deduplicada por cidadão com consolidação de `C2–C7`, `CVAT` e inconsistência/divergência de microárea, separando `registryMicroArea` vs `lastVisitMicroArea` e `lastVisitProfessional` vs `territorialResponsible` (`null`), bloqueando recomendação de visita em `C7` e equipes `eAP` (`76`), com criação idempotente de tarefas em `/run/acs-state`.
+  - **Fase 4 (`34a8a62`) — Navegação, coortes e quadrimestre:** atalhos `C2`/`C3`/`C6` no menu lateral, abertura `?tab=nominal`, filtros de coorte/trimestre em `C2` e `C3` sem fabricar DUM (`ongoing_no_dum`), clareza metodológica de `C1` e `shared/aps-quadrimestre.ts` (toggle `Mês`/`Quadrimestre` conforme NT 08/2026, sem média simples).
+  - **Fase 5 (`9ca65ee`) — `/qualidade` e `condicoes`:** abas `no-team`, `invalid-team`, `last-attendance`, `post-death` (estritamente evento > óbito sem lançamento tardio), `area-divergence`, `age-calculator` (faixa/sexo + CSV), completude CI/CDT, frescor PEC, remoção de cores literais (`impeccable detect` zerado) e separação `ci_missing` vs `no_condition_marked` em `condicoes`.
+  - **Fase 6 (`c077e20`) — Itens fora do bloco e financeiro:** `/saude-bucal/gestantes` (recorte C3 prática `K`), `/administracao/brasao` (upload raster validado por magic bytes sem SVG), `/administracao/atencao`, `/administracao/sistemas-externos` e `/indicadores-aps/resumo-financeiro` (Portaria GM/MS 3.493/2024 com bloqueio transparente de R$ quando faltam parâmetros externos).
+  - **Fase 7 (`fc6deb3`) — QA, PG 9.6, Gitleaks e Deploy:** `34 passed | 1 skipped` arquivos Vitest (`213` testes, incluindo `pec-parity-fases.pg96.test.ts` em `postgres:9.6.24`), `browser-flows.mjs` desktop + mobile `375x812` sem overflow, `impeccable detect` = `[]`, Gitleaks (`0` vazamentos), `sync-pec-permissions.sh` RO (`1195` tabelas / `selectDenied: 0`), container saudável `/healthz=200` e `/readyz=200`.
+- **Segregação de estado e bloqueios remanescentes:**
+  - **Implementado e validado localmente:** todos os itens da [matriz finita](PARITY-MATRIX.md) sem dependência externa ausente.
+  - **Aceite humano e publicação:** aceite visual pelo operador em `https://esus-aps-360.dmpec.com.br/` pendente; `git push` para `origin/main` permanece bloqueado até resolução do incidente de credenciais históricas e autorização explícita de publicação. As 6 alterações pré-existentes alheias, `.qwen/settings.json` e `checkpoints.json` foram preservadas intactas.
+
 ## Fechamento integrado M1–M5b em 29/11/2026
 
 Integração final e ativação controlada do artefato **`sus-analytics-web-anton254-artifact-ce642e261347c10327aa`** sobre **`sus-analytics-web-anton254-release-1c5566691fd973b22aac`** em `127.0.0.1:18185` (`https://esus-aps-360.dmpec.com.br/`), com rollback preservado para `sus-analytics-web-anton254-artifact-5a3daec306cf62a48005` (`SUS_ANALYTICS_ROLLBACK=1 bash docker/up-local.sh`). [Evidência completa](VALIDATION.md#fechamento-integrado-m1m5-e-ativação-final-em-29112026)

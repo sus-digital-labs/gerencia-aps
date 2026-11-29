@@ -1,5 +1,25 @@
 # Validação da entrega local
 
+## Fechamento das Fases 1–7 em 29/11/2026
+
+Validação executada sobre a revisão `fc6deb3` (`a375b12..fc6deb3` na branch `main`) cobrindo fronteira Deda/Zuza, modelo de dois eixos `/vinculos`, busca ativa unificada `/acs/busca-ativa`, atalhos e coortes `C1/C2/C3` + toggle `Quadrimestre`, auditoria `/qualidade` completa + `condicoes`, itens fora do bloco (`/saude-bucal/gestantes`, `/administracao/brasao`, `/administracao/atencao`, `/administracao/sistemas-externos`, `/indicadores-aps/resumo-financeiro`) e matriz finita em [PARITY-MATRIX](PARITY-MATRIX.md).
+
+- **Detector Impeccable e sintaxe:**
+  - `bash docker/impeccable.sh detect --json apps/frontend/src`: **`[]` (`exit 0`, 0 achados)**.
+  - `bash -n docker/up-local.sh` e `git diff --check f15df0e..fc6deb3`: **`exit 0`**.
+- **Gate Docker completo (`bash docker/test-pec-local.sh`, snapshot `b4e13932e651fdffc44c6f0ac286422d70c32d92718c7c8b32e9e2980687efeb`):** **`exit 0`**:
+  - `tsc -p docker/tsconfig.pec-local.json --incremental false`: `0` erros.
+  - Vitest: **`34 passed | 1 skipped (35)` arquivos, `213 passed | 6 skipped (219)` testes** (pulado apenas o opt-in `apps/backend/pec-db.test.ts` sem conexão externa no container isolado; incluídos `deda.test.ts` `26/26`, `deda-insights.test.ts` `15/15`, `pec-care-pg96.test.ts` `4/4`, `pec-maternal-pregnancy.pg96.test.ts` `6/6`, `pec-parity-fases.pg96.test.ts` `2/2` em `postgres:9.6.24`, `territorial-classification.test.ts` `2/2`, `acs-active-search.test.ts` `3/3`, `aps-quadrimestre.test.ts` `4/4`, `modules-quality.test.ts` `2/2`, `aps-financial.test.ts` `1/1`, `branding.test.ts` `2/2`).
+  - Build Vite (`1902 modules`) + `esbuild` (`dist/pec-local.js` `789.8kb`) aprovados.
+  - QA API + Chromium (`docker/qa/pec-local.mjs` + `browser-flows.mjs`): **PASS** em todas as jornadas existentes, 11 abas `/acs` (incluindo `Busca ativa`), novas rotas desktop e mobile **`375x812`** com verificação de ausência de overflow horizontal (`scrollWidth <= clientWidth + 2`), e métricas Web Vitals dentro das metas (`TTFB <= 4 ms`, `FCP <= 232 ms`, `LCP <= 664 ms`, `CLS <= 0.085`).
+- **Varredura de segredos (`ghcr.io/gitleaks/gitleaks:v8.30.0`, `--network none` em `f15df0e..HEAD`):**
+  - `11 commits scanned`, `293.23 KB`: **`INF no leaks found`** (`0` segredos reais).
+- **Ativação local, verificação RO e serviço vivo (`127.0.0.1:18185`):**
+  - `bash docker/up-local.sh`: **`exit 0`**, container **`sus-analytics-web-anton254-app-1` Healthy**, executando `sus-analytics-web-anton254-release-c1941d34cb4e8cc94331` + artefato `sus-analytics-web-anton254-artifact-bdb18b6a770ef301284f`, com rollback preservado para `sus-analytics-web-anton254-release-1c5566691fd973b22aac`.
+  - Conferência automática da réplica RO (`docker/sync-pec-permissions.sh`): `{"presentTables":1195,"usedTables":107,"presentUsedTables":107,"selectDenied":0,"dmlGranted":0}`.
+  - Probes HTTP ao vivo em `127.0.0.1:18185`: `/healthz` -> `200`, `/readyz` -> `200` (`{"pec":"available"}`), `/login` -> `200`; endpoints protegidos sem sessão (`/api/local/acs/active-search`, `/api/local/financial-summary`, `/api/local/feedback-admin/alerts`, `/api/local/feedback-admin/external-systems`, `/api/local/branding`, `/api/local/deda/turns`) -> `401`.
+  - **Limites explícitos:** aceite visual humano nas telas reais e parâmetros financeiros/SIAPS externos (`CVAT5/6`, IED/tetos Portaria 3.493/2024) seguem pendentes; `git push` para `origin/main` permanece bloqueado conforme registro em `HANDOFF.md`.
+
 ## Fechamento integrado M1–M5 e ativação final em 29/11/2026
 
 Validação final executada após a integração M1–M5b (correções em `apps/frontend/src/local/care-views.tsx:152-154`, `apps/frontend/src/local/care-cardio.test.ts`, `apps/frontend/src/local/deda.tsx:64`, `apps/backend/local/deda.test.ts`, `docker/qa/lib/care-c2-c7.mjs:452-457` e `docker/qa/lib/browser-flows.mjs:641-644`), preservando os registros anteriores de `## Conclusão integral R1–R7 em 29/11/2026`.
