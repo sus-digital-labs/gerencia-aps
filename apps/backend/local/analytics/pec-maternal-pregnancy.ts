@@ -1,6 +1,6 @@
 import {
   historicallyLinked, maternalEvidenceCtes, postpartumCiaps, postpartumCids,
-  pregnancyCiaps, pregnancyCids, pregnancyExclusionCids,
+  pregnancyCiaps, pregnancyCids, pregnancyExclusionCids, qualifiedLinkedFilter,
 } from "./pec-maternal-evidence";
 
 const syphilis = "ARRAY['0214010074','0214010082','0214010252','0202031098','0202031110','0202031179']";
@@ -8,12 +8,12 @@ const hiv = "ARRAY['0214010040','0214010058','0214010279','0213010780','02130105
 const hbv = "ARRAY['0214010104','0214010236','0202030784','0202030970','0213010208']";
 const hcv = "ARRAY['0214010090','0214010309','0202030059','0202030679']";
 
-export const pregnancyCareQuery = `${maternalEvidenceCtes("pregnancy")},
+export const pregnancyCareCtes = `${maternalEvidenceCtes("pregnancy")},
 prenatal_versions AS (
   SELECT DISTINCT ON (m.month_start, n.co_seq_pre_natal)
-         m.month_start, m.assessed_on, p.person, p.fact_person, p.birth, p.cpf, p.cns, p.death_date,
-         n.co_seq_pre_natal AS episode, n.co_problema, n.co_prontuario,
-         (n.dt_ultima_menstruacao AT TIME ZONE 'America/Bahia')::date AS dum,
+         m.month_start, m.assessed_on, p.person, p.birth, p.cpf, p.cns, p.death_date,
+         n.co_seq_pre_natal AS episode, n.co_problema, n.co_prontuario, n.co_unico_pre_natal,
+         (n.dt_ultima_menstruacao AT TIME ZONE 'America/Bahia')::date AS raw_dum,
          (n.dt_desfecho AT TIME ZONE 'America/Bahia')::date AS outcome,
          n.co_tipo_auditoria
   FROM months m
@@ -21,9 +21,101 @@ prenatal_versions AS (
   JOIN tb_prontuario medical_record ON medical_record.co_seq_prontuario = n.co_prontuario
   JOIN people p ON p.person = medical_record.co_cidadao
   ORDER BY m.month_start, n.co_seq_pre_natal, n.dt_auditoria DESC, n.co_seq_taprenatal DESC
+), resolved_prenatal AS (
+  SELECT v.month_start, v.assessed_on, v.person, v.birth, v.cpf, v.cns, v.death_date,
+         v.episode, v.co_problema, v.co_prontuario,
+         coalesce(v.raw_dum, med_dum.dum, eco_dum.dum, fat_dum.dum) AS dum,
+         v.outcome, v.co_tipo_auditoria
+  FROM prenatal_versions v
+  LEFT JOIN LATERAL (
+    -- A validação temporal do contrato (dum entre o nascimento e a data avaliada, sem passar do desfecho)
+    -- roda antes do LIMIT 1: uma medição inválida não pode vencer a alternativa válida da mesma fonte.
+    SELECT candidate.dum
+    FROM (
+      SELECT coalesce(
+        (m.dt_ultima_menstruacao AT TIME ZONE 'America/Bahia')::date,
+        CASE WHEN m.nu_medicao_ig_semanas ~ '^[0-9]+$' AND m.nu_medicao_ig_semanas::int BETWEEN 1 AND 45
+          THEN (m.dt_medicao AT TIME ZONE 'America/Bahia')::date
+            - (m.nu_medicao_ig_semanas::int * 7
+              + coalesce(CASE WHEN m.nu_medicao_ig_dias ~ '^[0-9]+$' AND m.nu_medicao_ig_dias::int BETWEEN 0 AND 6
+                THEN m.nu_medicao_ig_dias::int END, 0))
+        END
+      ) AS dum,
+      (apn.co_unico_pre_natal IS NOT NULL) AS linked_to_episode,
+      m.dt_medicao, m.dt_auditoria, m.co_seq_tamedicao
+      FROM ta_medicao m
+      LEFT JOIN tb_atend_prof ap ON ap.co_seq_atend_prof = m.co_atend_prof
+      LEFT JOIN tb_atend a ON a.co_seq_atend = ap.co_atend
+      LEFT JOIN ta_atend_prof_pre_natal apn ON apn.co_atend_prof_pre_natal = m.co_atend_prof
+        AND apn.co_unico_pre_natal = v.co_unico_pre_natal
+      WHERE v.co_tipo_auditoria IN ('I','U') AND v.raw_dum IS NULL
+        AND m.co_tipo_auditoria IN ('I','U')
+        AND (apn.co_unico_pre_natal IS NOT NULL OR a.co_prontuario = v.co_prontuario)
+        AND (m.dt_medicao AT TIME ZONE 'America/Bahia')::date
+          BETWEEN coalesce(v.outcome, v.assessed_on) - 300 AND coalesce(v.outcome, v.assessed_on)
+        AND (m.dt_ultima_menstruacao IS NOT NULL
+          OR (m.nu_medicao_ig_semanas ~ '^[0-9]+$' AND m.nu_medicao_ig_semanas::int BETWEEN 1 AND 45))
+    ) candidate
+    WHERE candidate.dum BETWEEN v.birth AND v.assessed_on
+      AND (v.outcome IS NULL OR candidate.dum <= v.outcome)
+    ORDER BY candidate.linked_to_episode DESC, candidate.dt_medicao DESC, candidate.dt_auditoria DESC,
+      candidate.co_seq_tamedicao DESC
+    LIMIT 1
+  ) med_dum ON v.raw_dum IS NULL
+  LEFT JOIN LATERAL (
+    SELECT candidate.dum
+    FROM (
+      SELECT coalesce(er.dt_realizacao, er.dt_solicitacao)::date
+        - (ex.qt_semana_gestacional_eco * 7
+          + coalesce(CASE WHEN ex.qt_dia_gestacional_eco BETWEEN 0 AND 6 THEN ex.qt_dia_gestacional_eco END, 0)) AS dum,
+        coalesce(er.dt_realizacao, er.dt_solicitacao) AS reference_date,
+        ex.dt_auditoria, ex.co_seq_taexameprenatal
+      FROM ta_exame_requisitado er
+      JOIN ta_exame_prenatal ex ON ex.co_exame_requisitado = er.co_seq_exame_requisitado
+        AND ex.co_tipo_auditoria IN ('I','U')
+      WHERE v.co_tipo_auditoria IN ('I','U') AND v.raw_dum IS NULL AND med_dum.dum IS NULL
+        AND er.co_prontuario = v.co_prontuario AND er.co_tipo_auditoria IN ('I','U')
+        AND ex.qt_semana_gestacional_eco BETWEEN 1 AND 45
+        AND coalesce(er.dt_realizacao, er.dt_solicitacao) IS NOT NULL
+        AND coalesce(er.dt_realizacao, er.dt_solicitacao)::date
+          BETWEEN coalesce(v.outcome, v.assessed_on) - 300 AND coalesce(v.outcome, v.assessed_on)
+    ) candidate
+    WHERE candidate.dum BETWEEN v.birth AND v.assessed_on
+      AND (v.outcome IS NULL OR candidate.dum <= v.outcome)
+    ORDER BY candidate.reference_date DESC, candidate.dt_auditoria DESC, candidate.co_seq_taexameprenatal DESC
+    LIMIT 1
+  ) eco_dum ON v.raw_dum IS NULL AND med_dum.dum IS NULL
+  LEFT JOIN LATERAL (
+    -- Mesmo ponto de validação: a DUM explícita mais recente pode estar fora da janela do contrato e
+    -- não deve eliminar o episódio quando um atendimento anterior tem idade gestacional válida.
+    SELECT candidate.dum
+    FROM (
+      SELECT coalesce(
+        dd.dt_registro::date,
+        dt.dt_registro::date - (f.nu_idade_gestacional_semanas * 7)
+      ) AS dum,
+      (dd.dt_registro IS NOT NULL) AS explicit_dum,
+      dt.dt_registro, f.co_seq_fat_atd_ind
+      FROM fact_people fp
+      JOIN tb_fat_atendimento_individual f ON f.co_fat_cidadao_pec = fp.fact_person
+      JOIN tb_dim_tempo dt ON dt.co_seq_dim_tempo = f.co_dim_tempo
+        AND dt.co_seq_dim_tempo::text = to_char(dt.dt_registro, 'YYYYMMDD')
+      LEFT JOIN tb_dim_tempo dd ON f.co_dim_tempo_dum IS NOT NULL AND f.co_dim_tempo_dum <> 30001231
+        AND dd.co_seq_dim_tempo = f.co_dim_tempo_dum
+        AND dd.co_seq_dim_tempo::text = to_char(dd.dt_registro, 'YYYYMMDD')
+      WHERE v.co_tipo_auditoria IN ('I','U') AND v.raw_dum IS NULL AND med_dum.dum IS NULL AND eco_dum.dum IS NULL
+        AND fp.person = v.person
+        AND dt.dt_registro::date BETWEEN coalesce(v.outcome, v.assessed_on) - 300 AND coalesce(v.outcome, v.assessed_on)
+        AND (dd.dt_registro IS NOT NULL OR f.nu_idade_gestacional_semanas BETWEEN 1 AND 45)
+    ) candidate
+    WHERE candidate.dum BETWEEN v.birth AND v.assessed_on
+      AND (v.outcome IS NULL OR candidate.dum <= v.outcome)
+    ORDER BY candidate.explicit_dum DESC, candidate.dt_registro DESC, candidate.co_seq_fat_atd_ind DESC
+    LIMIT 1
+  ) fat_dum ON v.raw_dum IS NULL AND med_dum.dum IS NULL AND eco_dum.dum IS NULL
 ), candidate_episodes AS (
   SELECT *
-  FROM prenatal_versions
+  FROM resolved_prenatal
   WHERE co_tipo_auditoria IN ('I','U') AND dum BETWEEN birth AND assessed_on
     AND (outcome IS NULL OR outcome BETWEEN dum AND assessed_on)
 ), problem_versions AS (
@@ -44,24 +136,32 @@ prenatal_versions AS (
     AND (problem.ciap = ANY(string_to_array('${pregnancyCiaps},W82,W83', ','))
       OR problem.cid ~ '${pregnancyCids}' OR problem.cid ~ '${pregnancyExclusionCids}')
 ), ordered_records AS (
-  SELECT *, max(coalesce(outcome, dum + 294) + 42) OVER (
+  SELECT *, max(coalesce(outcome, dum + 42)) OVER (
     PARTITION BY month_start, person ORDER BY dum, episode ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
-  ) AS previous_end
+  ) AS previous_barrier
   FROM diagnosed_records
 ), grouped_records AS (
-  SELECT *, sum(CASE WHEN previous_end IS NULL OR dum > previous_end THEN 1 ELSE 0 END) OVER (
+  SELECT *, sum(CASE WHEN previous_barrier IS NULL OR dum > previous_barrier THEN 1 ELSE 0 END) OVER (
     PARTITION BY month_start, person ORDER BY dum, episode
   ) AS episode_group
   FROM ordered_records
-), episodes AS (
-  SELECT month_start, assessed_on, person, fact_person, birth, cpf, cns, death_date,
+), grouped_episodes AS (
+  SELECT month_start, assessed_on, person, birth, cpf, cns, death_date,
          min(episode) AS episode, min(dum) AS dum,
-         coalesce(min(outcome), min(dum) + 294) AS gestation_end,
+         min(outcome) AS first_outcome,
          count(DISTINCT outcome) > 1 AS ambiguous_end,
          count(outcome) = 0 AS estimated_end,
          bool_or(excluded_condition) AS excluded_condition
   FROM grouped_records
-  GROUP BY month_start, assessed_on, person, fact_person, birth, cpf, cns, death_date, episode_group
+  GROUP BY month_start, assessed_on, person, birth, cpf, cns, death_date, episode_group
+), episodes AS (
+  SELECT month_start, assessed_on, person, birth, cpf, cns, death_date,
+         episode, dum,
+         coalesce(first_outcome, least(dum + 294, coalesce(lead(dum) OVER (
+           PARTITION BY month_start, person ORDER BY dum, episode
+         ) - 1, dum + 294))) AS gestation_end,
+         ambiguous_end, estimated_end, excluded_condition
+  FROM grouped_episodes
 ), pregnancy_landmarks AS (
   SELECT *, least(assessed_on, gestation_end + 42) AS reference_day,
          gestation_end + 42 <= assessed_on AS completed,
@@ -73,6 +173,7 @@ prenatal_versions AS (
 ), pregnancy_cohort AS (
   SELECT ep.* FROM linked_episodes ep
   WHERE NOT ep.excluded_condition AND NOT ep.ambiguous_end
+    AND ${qualifiedLinkedFilter("ep", "linked_episodes")}
     AND NOT EXISTS (
       SELECT 1 FROM individual_events e WHERE e.person = ep.person
         AND e.day BETWEEN ep.dum AND least(ep.gestation_end, ep.assessed_on)
@@ -147,7 +248,8 @@ prenatal_versions AS (
 ), episode_dental AS (
   SELECT ep.month_start, ep.episode, true AS k
   FROM pregnancy_cohort ep
-  JOIN tb_fat_atendimento_odonto f ON f.co_fat_cidadao_pec = ep.fact_person
+  JOIN fact_people fp ON fp.person = ep.person
+  JOIN tb_fat_atendimento_odonto f ON f.co_fat_cidadao_pec = fp.fact_person
   JOIN tb_dim_tempo day ON day.co_seq_dim_tempo = f.co_dim_tempo
   JOIN tb_dim_unidade_saude u ON u.co_seq_dim_unidade_saude = f.co_dim_unidade_saude_1
   JOIN local_aps_units aps ON aps.cnes = u.nu_cnes
@@ -169,10 +271,19 @@ prenatal_versions AS (
     AND e.practices && ARRAY['02','04','2','4'] AND e.day BETWEEN ep.dum AND ep.prenatal_until
   GROUP BY ep.month_start, ep.episode
 ), pregnancy_observations AS (
-  SELECT ep.month_start, ep.dum AS begins, ep.completed, ep.postpartum,
+  SELECT ep.month_start, ep.person, ep.episode, ep.dum AS begins, ep.completed, ep.postpartum,
          (ep.estimated_end AND ep.gestation_end <= ep.assessed_on) AS estimated,
-         consult.first_prenatal <= ep.dum + 84 AS a, consult.b, measured.c, measured.d, (scope.is_eap OR visited.e) AS e,
-         vaccine.f, screened.g, screened.h, consult.i, (scope.is_eap OR visited.j) AS j, dental.k
+         coalesce(consult.first_prenatal <= ep.dum + 84, false) AS a,
+         coalesce(consult.b, false) AS b,
+         coalesce(measured.c, false) AS c,
+         coalesce(measured.d, false) AS d,
+         (scope.is_eap OR coalesce(visited.e, false)) AS e,
+         coalesce(vaccine.f, false) AS f,
+         coalesce(screened.g, false) AS g,
+         coalesce(screened.h, false) AS h,
+         coalesce(consult.i, false) AS i,
+         (scope.is_eap OR coalesce(visited.j, false)) AS j,
+         coalesce(dental.k, false) AS k
   FROM episode_events ep CROSS JOIN requested_scope scope
   LEFT JOIN episode_consultations consult USING (month_start, episode)
   LEFT JOIN episode_measurements measured USING (month_start, episode)
@@ -180,24 +291,91 @@ prenatal_versions AS (
   LEFT JOIN episode_vaccines vaccine USING (month_start, episode)
   LEFT JOIN episode_tests screened USING (month_start, episode)
   LEFT JOIN episode_dental dental USING (month_start, episode)
-)
+)`;
+
+export const pregnancyCareQuery = `${pregnancyCareCtes}
 SELECT to_char(m.month_start,'YYYY-MM') AS month, c.cutoff::text AS cutoff,
        m.assessed_on::text AS "assessedOn",
+       scope.team_qualified AS "teamQualified",
        coalesce(c.covered_through >= m.assessed_on
          AND c.covered_since <= coalesce(min(o.begins), m.month_start), false) AS "localWindowCovered",
        count(*) FILTER (WHERE NOT o.completed)::integer AS ongoing,
        count(*) FILTER (WHERE o.completed)::integer AS completed,
        count(*) FILTER (WHERE o.postpartum)::integer AS postpartum,
        count(*) FILTER (WHERE o.estimated)::integer AS "missingOutcome",
-       (SELECT count(*)::integer FROM linked_episodes ep WHERE ep.month_start = m.month_start AND ep.ambiguous_end) AS "excludedRecords",
+       (SELECT count(*)::integer FROM linked_episodes ep
+         WHERE ep.month_start = m.month_start
+           AND NOT ep.excluded_condition
+           AND (ep.ambiguous_end OR NOT (${qualifiedLinkedFilter("ep", "linked_episodes")}))) AS "excludedRecords",
        jsonb_build_object(
          ${"ABCDEFGHIJK".split("").map(id => `'${id}', ARRAY[
            count(*) FILTER (WHERE o.${id.toLowerCase()} AND NOT o.completed),
            count(*) FILTER (WHERE o.${id.toLowerCase()} AND o.completed)
          ]`).join(",\n         ")}
        ) AS criteria
-FROM source_cutoff c LEFT JOIN months m ON true
+FROM source_cutoff c CROSS JOIN requested_scope scope LEFT JOIN months m ON true
 LEFT JOIN pregnancy_observations o ON o.month_start = m.month_start
-GROUP BY m.month_start, m.assessed_on, c.cutoff, c.covered_since, c.covered_through
+GROUP BY m.month_start, m.assessed_on, c.cutoff, c.covered_since, c.covered_through, scope.team_qualified
 ORDER BY m.month_start
+`;
+
+export const pregnancyCareNominalQuery = `${pregnancyCareCtes},
+scored AS (
+  SELECT o.person, o.episode,
+    COALESCE(NULLIF(btrim(p.no_social), ''), btrim(p.no_cidadao)) AS name,
+    p.dt_nascimento::date::text AS birth_date,
+    nullif(btrim(p.no_mae), '') AS mother_name,
+    nullif(btrim(p.nu_micro_area), '') AS micro_area,
+    CASE WHEN o.completed THEN 'completed' WHEN o.postpartum THEN 'postpartum' ELSE 'ongoing' END AS cohort_stage,
+    o.a, o.b, o.c, o.d, o.e, o.f, o.g, o.h, o.i, o.j, o.k,
+    ((CASE WHEN o.a THEN 10 ELSE 0 END)
+      + ${"BCDEFGHIJK".split("").map(id => `(CASE WHEN o.${id.toLowerCase()} THEN 9 ELSE 0 END)`).join(" + ")})::int AS points
+  FROM pregnancy_observations o
+  JOIN tb_cidadao p ON p.co_seq_cidadao = o.person
+  WHERE ($7::text IS NULL OR strpos(lower(coalesce(p.no_social,'') || ' ' || coalesce(p.no_cidadao,'') || ' ' || coalesce(p.no_mae,'')), lower($7)) > 0)
+    AND ($8::text IS NULL OR COALESCE(NULLIF(btrim(p.nu_micro_area), ''), 'unknown') = $8)
+), filtered AS (
+  SELECT *
+  FROM scored
+  WHERE (
+    $10::text IS NOT NULL AND (
+      $9::text IS NULL
+      OR ($9::text = 'counted' AND (${"ABCDEFGHIJK".split("").map(id => `($10 = '${id}' AND ${id.toLowerCase()})`).join(" OR ")}))
+      OR ($9::text = 'pending' AND (${"ABCDEFGHIJK".split("").map(id => `($10 = '${id}' AND NOT ${id.toLowerCase()})`).join(" OR ")}))
+    )
+  ) OR (
+    $10::text IS NULL AND (
+      $9::text IS NULL
+      OR ($9::text = 'counted' AND points = 100)
+      OR ($9::text = 'pending' AND points < 100)
+    )
+  )
+), cohort_stats AS (
+  SELECT
+    (SELECT count(*)::int FROM pregnancy_observations) AS unfiltered_total,
+    (SELECT min(begins)::text FROM pregnancy_observations) AS earliest_begins,
+    (SELECT count(*)::int FROM linked_episodes ep
+      WHERE NOT ep.excluded_condition
+        AND (ep.ambiguous_end OR NOT (${qualifiedLinkedFilter("ep", "linked_episodes")}))) AS excluded_records
+), total_count AS (
+  SELECT count(*)::int AS total FROM filtered
+), page_rows AS (
+  SELECT * FROM filtered ORDER BY name, person, episode LIMIT $5 OFFSET $6
+)
+SELECT c.cutoff::text AS cutoff, c.covered_since::text AS covered_since,
+  c.covered_through::text AS covered_through, m.assessed_on::text AS assessed_on,
+  scope.team_type, scope.is_eap, scope.team_qualified,
+  cs.unfiltered_total, cs.earliest_begins, cs.excluded_records,
+  total_count.total,
+  page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
+  page_rows.cohort_stage, page_rows.points,
+  page_rows.a, page_rows.b, page_rows.c, page_rows.d, page_rows.e,
+  page_rows.f, page_rows.g, page_rows.h, page_rows.i, page_rows.j, page_rows.k
+FROM source_cutoff c
+CROSS JOIN requested_scope scope
+CROSS JOIN cohort_stats cs
+CROSS JOIN total_count
+LEFT JOIN months m ON true
+LEFT JOIN page_rows ON true
+ORDER BY page_rows.name, page_rows.person, page_rows.episode
 `;
