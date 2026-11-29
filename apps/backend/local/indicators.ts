@@ -27,7 +27,7 @@ export const indicatorRequestSchema = pecTeamScopeSchema.extend({
 });
 
 // Include this revision in cache identity when the ported rules change.
-export const localRuleVersion = "pec-5.6.1-brasil360-registro21-v3";
+export const localRuleVersion = "pec-5.6.1-brasil360-registro21-v4";
 
 type LocalRuleReference = { document: string; url: string };
 const localRules: Partial<Record<IndicatorCode, LocalRuleReference>> = {

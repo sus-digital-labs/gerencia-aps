@@ -1,7 +1,9 @@
+import { TRPCError } from "@trpc/server";
 import { shiftApsCompetence } from "@shared/aps-competence";
+import { buildNominalPracticeItems, type PracticeStatus } from "@shared/indicator-practices";
 import type { PecTeamScope } from "@shared/pec-scope";
 import { queryPEC } from "../pec-db";
-import { preventiveCareSql, preventiveSigtapCodes } from "./pec-preventive-care-sql";
+import { preventiveCareNominalSql, preventiveCareSql, preventiveSigtapCodes } from "./pec-preventive-care-sql";
 import { competenceEnd } from "./pec-quality-source";
 import { preventivePractices, preventiveScore, type PreventivePractice, type PracticeCounts } from "./pec-preventive-score";
 import { SIGTAP_FIRST_COMPETENCE, SIGTAP_LAST_COMPETENCE, sigtapCompatibilityParameter } from "./pec-preventive-sigtap";
@@ -25,6 +27,7 @@ type PracticeEvidence = PracticeCounts & {
 type PracticeResult = {
   sourceThrough: string | null;
   localEvidence?: PracticeEvidence;
+  emptyCohort?: boolean;
 } & ({ status: "READY" } | { status: PreventiveStatus; reason: string });
 
 export type PreventiveCareResult = {
@@ -74,7 +77,7 @@ function evaluatePractice(row: PreventiveRow, currentMonth: string): PracticeRes
   }
   const linkedPeople = Number(row.linked_people);
   if (!linkedPeople) {
-    return { status: "NO_DATA", reason: "Sem coorte identificada no histórico do cadastro local para a prática.", sourceThrough };
+    return { status: "NO_DATA", reason: "Sem coorte identificada no histórico do cadastro local para a prática.", sourceThrough, emptyCohort: true };
   }
   const localEvidence: PracticeEvidence = {
     linkedPeople,
@@ -108,6 +111,9 @@ export async function loadPecPreventiveCare(
     for (const row of rows.filter(item => item.month === month)) {
       const result = evaluatePractice(row, currentMonth);
       practices[row.practice] = result;
+      if (result.status === "NO_DATA" && result.emptyCohort) {
+        counts[row.practice] = { linkedPeople: 0, peopleWithEvidence: 0 };
+      }
       if (!result.localEvidence) continue;
       if (result.status === "READY") counts[row.practice] = result.localEvidence;
       const { label } = preventivePractices[row.practice];
@@ -149,4 +155,130 @@ export async function loadPecPreventiveCare(
   const range = rows[0];
   const sourceThrough = range ? earliest(range.individual_cutoff, range.procedure_cutoff, range.vaccine_cutoff) : null;
   return { byMonth, sourceThrough };
+}
+
+type PreventiveNominalRow = {
+  individual_cutoff: string | null;
+  procedure_cutoff: string | null;
+  vaccine_cutoff: string | null;
+  history_start: string | null;
+  team_qualified: boolean | null;
+  total_a: number | null;
+  met_a: number | null;
+  missing_sigtap_a: number | null;
+  total_b: number | null;
+  met_b: number | null;
+  missing_sigtap_b: number | null;
+  total_c: number | null;
+  met_c: number | null;
+  missing_sigtap_c: number | null;
+  total_d: number | null;
+  met_d: number | null;
+  missing_sigtap_d: number | null;
+  total: number | null;
+  name: string | null;
+  birth_date: string | null;
+  mother_name: string | null;
+  micro_area: string | null;
+  status_a: PracticeStatus | null;
+  status_b: PracticeStatus | null;
+  status_c: PracticeStatus | null;
+  status_d: PracticeStatus | null;
+  met_count: number | null;
+  applicable_count: number | null;
+};
+
+export async function loadPreventiveContributions(input: PecTeamScope & {
+  month: string;
+  page: number;
+  pageSize: number;
+  currentMonth: string;
+  contribution?: "counted" | "pending";
+  search?: string;
+  area?: string;
+  practice?: string;
+}) {
+  if (input.month < preventiveFirstSupportedMonth) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A lista nominal de C7 está disponível a partir de 2025-10." });
+  }
+  const nextMonth = shiftApsCompetence(input.currentMonth, 1);
+  const rows = await queryPEC<PreventiveNominalRow>(preventiveCareNominalSql, [
+    [input.month],
+    [`${shiftApsCompetence(input.month, 1)}-01`],
+    input.cnes,
+    input.ine,
+    Number(nextMonth.replace("-", "")) * 100 + 1,
+    sigtapCompatibility,
+    SIGTAP_FIRST_COMPETENCE,
+    SIGTAP_LAST_COMPETENCE,
+    input.pageSize + 1,
+    (input.page - 1) * input.pageSize,
+    input.search || null,
+    input.area || null,
+    input.contribution || null,
+    input.practice || null,
+  ]);
+  const range = rows[0];
+  const sourceThrough = !range
+    ? null
+    : input.practice === "B"
+      ? range.vaccine_cutoff
+      : input.practice === "C"
+        ? range.individual_cutoff
+        : input.practice === "A" || input.practice === "D"
+          ? earliest(range.individual_cutoff, range.procedure_cutoff)
+          : earliest(range.individual_cutoff, range.procedure_cutoff, range.vaccine_cutoff);
+
+  const end = competenceEnd(input.month);
+  if (!range || !range.team_qualified) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O vínculo do tipo de equipe ainda não foi comprovado no PEC local." });
+  }
+  if (!sourceThrough || input.month > sourceThrough.slice(0, 7) || sourceThrough < end || input.month >= input.currentMonth) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O recorte da cópia não cobre toda a competência encerrada." });
+  }
+  if (!range.history_start || range.history_start > `${input.month}-01`) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O histórico do cadastro local não cobre o início da competência." });
+  }
+  const missingSigtap = input.practice === "A"
+    ? Number(range.missing_sigtap_a ?? 0)
+    : input.practice === "D"
+      ? Number(range.missing_sigtap_d ?? 0)
+      : input.practice === "B" || input.practice === "C"
+        ? 0
+        : Number(range.missing_sigtap_a ?? 0) + Number(range.missing_sigtap_d ?? 0);
+  if (missingSigtap > 0) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Falta a compatibilidade SIGTAP/CBO de exames no recorte." });
+  }
+
+  const people = rows.flatMap(row => {
+    if (row.name === null) return [];
+    const practices = buildNominalPracticeItems("C7", {
+      A: row.status_a ?? "not_applicable",
+      B: row.status_b ?? "not_applicable",
+      C: row.status_c ?? "not_applicable",
+      D: row.status_d ?? "not_applicable",
+    });
+    return [{
+      name: row.name,
+      birthDate: row.birth_date,
+      motherName: row.mother_name,
+      microArea: row.micro_area,
+      numerator: row.met_count ?? 0,
+      denominator: row.applicable_count ?? 0,
+      practices,
+    }];
+  });
+  return {
+    rows: people.slice(0, input.pageSize),
+    total: range?.total ?? 0,
+    page: input.page,
+    hasNextPage: input.page < 500 && people.length > input.pageSize,
+    sourceThrough,
+    practiceSummary: {
+      A: { weight: preventivePractices.A.weight, eligible: Number(range.total_a ?? 0), met: Number(range.met_a ?? 0) },
+      B: { weight: preventivePractices.B.weight, eligible: Number(range.total_b ?? 0), met: Number(range.met_b ?? 0) },
+      C: { weight: preventivePractices.C.weight, eligible: Number(range.total_c ?? 0), met: Number(range.met_c ?? 0) },
+      D: { weight: preventivePractices.D.weight, eligible: Number(range.total_d ?? 0), met: Number(range.met_d ?? 0) },
+    },
+  };
 }

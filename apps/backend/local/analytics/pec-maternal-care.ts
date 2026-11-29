@@ -1,8 +1,10 @@
+import { TRPCError } from "@trpc/server";
 import { shiftApsCompetence } from "@shared/aps-competence";
+import { buildNominalPracticeItems, type PracticeStatus } from "@shared/indicator-practices";
 import type { PecTeamScope } from "@shared/pec-scope";
 import { queryPEC } from "../pec-db";
-import { childCareQuery } from "./pec-maternal-child";
-import { pregnancyCareQuery } from "./pec-maternal-pregnancy";
+import { childCareNominalQuery, childCareQuery } from "./pec-maternal-child";
+import { pregnancyCareNominalQuery, pregnancyCareQuery } from "./pec-maternal-pregnancy";
 import { competenceEnd } from "./pec-quality-source";
 
 const source = "https://www.gov.br/saude/pt-br/composicao/saps/publicacoes/fichas-tecnicas/equipe-de-atencao-primaria-e-saude-da-familia";
@@ -53,6 +55,7 @@ export interface MaternalObservation {
   month: string | null;
   cutoff: string | null;
   assessedOn: string | null;
+  teamQualified?: boolean;
   localWindowCovered: boolean;
   ongoing: number;
   completed: number;
@@ -120,6 +123,9 @@ export function maternalCarePublication(code: MaternalCareCode, month: string, c
       evidence,
     };
   }
+  if (observation?.teamQualified === false) {
+    return { status: "MISSING_REQUIRED_CRITERIA", reason: "O vínculo do tipo de equipe ainda não foi comprovado no PEC local.", criteria, evidence };
+  }
   if (!observation?.localWindowCovered || !evidence) {
     return { status: "MISSING_REQUIRED_CRITERIA", reason: "Alguma fonte local não cobre a janela da coorte nesta competência.", criteria, evidence };
   }
@@ -170,4 +176,112 @@ export async function loadPecMaternalCare(scope: PecTeamScope, firstMonth: strin
     });
   }
   return { sourceThrough, byMonth };
+}
+
+type MaternalNominalRow = {
+  cutoff: string | null;
+  covered_since: string | null;
+  covered_through: string | null;
+  assessed_on: string | null;
+  team_type: string | null;
+  is_eap: boolean | null;
+  team_qualified: boolean | null;
+  unfiltered_total: number | null;
+  earliest_begins: string | null;
+  excluded_records: number | null;
+  total: number | null;
+  name: string | null;
+  birth_date: string | null;
+  mother_name: string | null;
+  micro_area: string | null;
+  cohort_stage: "ongoing" | "completed" | "postpartum" | null;
+  points: number | null;
+  a: boolean | null;
+  b: boolean | null;
+  c: boolean | null;
+  d: boolean | null;
+  e: boolean | null;
+  f?: boolean | null;
+  g?: boolean | null;
+  h?: boolean | null;
+  i?: boolean | null;
+  j?: boolean | null;
+  k?: boolean | null;
+};
+
+export async function loadMaternalContributions(input: PecTeamScope & {
+  code: MaternalCareCode;
+  month: string;
+  page: number;
+  pageSize: number;
+  currentMonth?: string;
+  contribution?: "counted" | "pending";
+  search?: string;
+  area?: string;
+  practice?: string;
+}) {
+  const sql = input.code === "C2" ? childCareNominalQuery : pregnancyCareNominalQuery;
+  const rows = await queryPEC<MaternalNominalRow>(sql, [
+    input.cnes,
+    input.ine,
+    `${input.month}-01`,
+    `${input.month}-01`,
+    input.pageSize + 1,
+    (input.page - 1) * input.pageSize,
+    input.search || null,
+    input.area || null,
+    input.contribution || null,
+    input.practice || null,
+  ]);
+  const meta = rows[0];
+  const cutoff = meta?.cutoff ?? null;
+  const end = competenceEnd(input.month);
+  if (!cutoff || input.month > cutoff.slice(0, 7)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O registro mais recente do PEC local precede a competência." });
+  }
+  if ((input.currentMonth && input.month >= input.currentMonth) || cutoff < end || (meta?.assessed_on && meta.assessed_on < end)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A competência está aberta ou a cópia termina antes do encerramento." });
+  }
+  if (!meta?.team_qualified) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O vínculo do tipo de equipe ainda não foi comprovado no PEC local." });
+  }
+  const coveredSince = meta.covered_since ?? null;
+  const coveredThrough = meta.covered_through ?? null;
+  const earliestBegins = meta.earliest_begins ?? `${input.month}-01`;
+  if (!coveredSince || !coveredThrough || coveredThrough < end || coveredSince > earliestBegins) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Alguma fonte local não cobre a janela da coorte nesta competência." });
+  }
+  if ((meta.unfiltered_total ?? 0) === 0 && (meta.excluded_records ?? 0) > 0) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A coorte contém episódios com datas de desfecho conflitantes ou identificação incompleta." });
+  }
+  const teamType = (meta.team_type === "76" ? "76" : "70") as "70" | "76";
+  const isEap = Boolean(meta.is_eap);
+  const keys = input.code === "C2" ? ["A", "B", "C", "D", "E"] : "ABCDEFGHIJK".split("");
+  const people = rows.flatMap(row => {
+    if (row.name === null) return [];
+    const statuses: Record<string, PracticeStatus> = {};
+    for (const key of keys) {
+      const flag = row[key.toLowerCase() as keyof MaternalNominalRow];
+      statuses[key] = flag ? "met" : "pending";
+    }
+    return [{
+      name: row.name,
+      birthDate: row.birth_date,
+      motherName: row.mother_name,
+      microArea: row.micro_area,
+      numerator: row.points ?? 0,
+      denominator: 100,
+      cohortStage: row.cohort_stage ?? undefined,
+      practices: buildNominalPracticeItems(input.code, statuses, { isEap }),
+    }];
+  });
+  return {
+    rows: people.slice(0, input.pageSize),
+    total: meta?.total ?? 0,
+    page: input.page,
+    hasNextPage: input.page < 500 && people.length > input.pageSize,
+    sourceThrough: cutoff,
+    teamType,
+    eapAutoCredit: isEap,
+  };
 }

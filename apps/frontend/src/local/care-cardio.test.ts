@@ -81,4 +81,12 @@ describe("seletor Diabetes/Hipertensão", () => {
     expect(selector).not.toMatch(/availability|open|READY/);
     expect(source.indexOf("<TabsList")).toBeLessThan(source.indexOf("cardioNominalAvailability({"));
   });
+
+  it("condiciona NominalTable a availability.open e preserva retry em API_UNAVAILABLE", () => {
+    const source = readFileSync(new URL("./care-views.tsx", import.meta.url), "utf8");
+    expect(source).toContain("{availability.open && scope.team ? (");
+    expect(source).toContain("cardioNominalReasonText(availability.reason, result)");
+    expect(source).toContain('result.status === "API_UNAVAILABLE"');
+    expect(source).toContain("Tentar novamente");
+  });
 });

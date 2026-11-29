@@ -33,8 +33,14 @@ export const OPERATIONAL_METRIC_CODES = [
 export type IndicatorCode = (typeof OPERATIONAL_METRIC_CODES)[number];
 
 export const CVAT_NOMINAL_CODES = ["CVAT1", "CVAT2", "CVAT3", "CVAT4"] as const;
-export const NOMINAL_METRIC_CODES = ["C1", "B2", "B3", "B5", "B6", "M1", ...CVAT_NOMINAL_CODES] as const;
+export const CARE_PRACTICE_NOMINAL_CODES = ["C2", "C3", "C4", "C5", "C6", "C7"] as const;
+export type CarePracticeNominalCode = (typeof CARE_PRACTICE_NOMINAL_CODES)[number];
+export const NOMINAL_METRIC_CODES = ["C1", ...CARE_PRACTICE_NOMINAL_CODES, "B2", "B3", "B5", "B6", "M1", ...CVAT_NOMINAL_CODES] as const;
 export type NominalMetricCode = (typeof NOMINAL_METRIC_CODES)[number];
+
+export function isCarePracticeNominalCode(code?: string): code is CarePracticeNominalCode {
+  return Boolean(code && (CARE_PRACTICE_NOMINAL_CODES as readonly string[]).includes(code));
+}
 
 export const QUALITY_APS_NAMES: Readonly<
   Record<(typeof QUALITY_APS_CODES)[number], string>

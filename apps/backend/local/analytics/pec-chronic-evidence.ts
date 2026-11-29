@@ -1,19 +1,28 @@
-import { chronicCareFacts, consultationCbo, dayKey } from "./pec-chronic-facts";
+import { chronicCareFactsSql, consultationCbo, dayKey } from "./pec-chronic-facts";
 import { chronicCareCurrentMethodFrom } from "./pec-chronic-rules";
 
 function validCpf(value: string) {
-  return String.raw`CASE WHEN ${value} ~ '^[0-9]{11}$' AND ${value} !~ '^([0-9])\1{10}$' THEN (
-    SELECT mod(mod(10 * sum(substr(${value}, i, 1)::int * (11 - i)) FILTER (WHERE i <= 9), 11), 10) = substr(${value}, 10, 1)::int
-      AND mod(mod(10 * sum(substr(${value}, i, 1)::int * (12 - i)), 11), 10) = substr(${value}, 11, 1)::int
-    FROM generate_series(1, 10) i
-  ) ELSE false END`;
+  return String.raw`CASE WHEN ${value} ~ '^[0-9]{11}$' AND ${value} !~ '^([0-9])\1{10}$' THEN
+    (((substr(${value},1,1)::int*10 + substr(${value},2,1)::int*9 + substr(${value},3,1)::int*8
+      + substr(${value},4,1)::int*7 + substr(${value},5,1)::int*6 + substr(${value},6,1)::int*5
+      + substr(${value},7,1)::int*4 + substr(${value},8,1)::int*3 + substr(${value},9,1)::int*2) * 10) % 11 % 10
+      = substr(${value},10,1)::int)
+    AND (((substr(${value},1,1)::int*11 + substr(${value},2,1)::int*10 + substr(${value},3,1)::int*9
+      + substr(${value},4,1)::int*8 + substr(${value},5,1)::int*7 + substr(${value},6,1)::int*6
+      + substr(${value},7,1)::int*5 + substr(${value},8,1)::int*4 + substr(${value},9,1)::int*3
+      + substr(${value},10,1)::int*2) * 10) % 11 % 10
+      = substr(${value},11,1)::int)
+  ELSE false END`;
 }
 
 function validCns(value: string) {
-  return String.raw`CASE WHEN ${value} ~ '^[12789][0-9]{14}$' AND ${value} !~ '^([0-9])\1{14}$' THEN (
-    SELECT mod(sum(substr(${value}, i, 1)::int * (16 - i)), 11) = 0
-    FROM generate_series(1, 15) i
-  ) ELSE false END`;
+  return String.raw`CASE WHEN ${value} ~ '^[12789][0-9]{14}$' AND ${value} !~ '^([0-9])\1{14}$' THEN
+    (substr(${value},1,1)::int*15 + substr(${value},2,1)::int*14 + substr(${value},3,1)::int*13
+      + substr(${value},4,1)::int*12 + substr(${value},5,1)::int*11 + substr(${value},6,1)::int*10
+      + substr(${value},7,1)::int*9 + substr(${value},8,1)::int*8 + substr(${value},9,1)::int*7
+      + substr(${value},10,1)::int*6 + substr(${value},11,1)::int*5 + substr(${value},12,1)::int*4
+      + substr(${value},13,1)::int*3 + substr(${value},14,1)::int*2 + substr(${value},15,1)::int) % 11 = 0
+  ELSE false END`;
 }
 
 function diabetes(cid: string, ciap: string, allowBareE10 = "false") {
@@ -27,46 +36,40 @@ function hypertension(cid: string, ciap: string) {
 
 const lastPossibleDay = dayKey("$5::date + interval '1 month' - interval '1 day'");
 
-// A consulta usa a trilha I/U/D e devolve somente agregados.
-export const chronicCareQuery = `
-WITH source_bounds AS (
-  SELECT
-    (SELECT min(co_dim_tempo) FROM tb_fat_atendimento_individual WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS first_key,
-    (SELECT max(co_dim_tempo) FROM tb_fat_atendimento_individual WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_attendance,
-    (SELECT max(co_dim_tempo) FROM tb_fat_visita_domiciliar WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_visit,
-    (SELECT max(co_dim_tempo) FROM tb_fat_proced_atend_proced WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_procedure,
-    (SELECT max(co_dim_tempo) FROM tb_fat_vacinacao WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_vaccine_record,
-    (SELECT max(co_dim_tempo_vacina_aplicada) FROM tb_fat_vacinacao_vacina
-      WHERE co_dim_tempo_vacina_aplicada BETWEEN 20130101 AND ${lastPossibleDay}) AS last_vaccine_application
-), selected_team AS (
-  SELECT min(t.nu_ms) AS type FROM tb_equipe e
-  JOIN tb_tipo_equipe t ON t.co_seq_tipo_equipe = e.tp_equipe
-  JOIN tb_unidade_saude u ON u.co_seq_unidade_saude = e.co_unidade_saude
-  WHERE u.nu_cnes = $1 AND e.nu_ine = $2 AND e.st_ativo = 1
-  HAVING count(DISTINCT t.nu_ms) = 1
-), coverage AS (
-  SELECT to_char(first_day.dt_registro, 'YYYY-MM-DD') AS "attendanceHistoryStarts",
-    to_char(last_day.dt_registro, 'YYYY-MM-DD') AS cutoff,
-    to_char(last_vaccine.dt_registro, 'YYYY-MM-DD') AS "vaccinationCutoff",
-    ARRAY(SELECT DISTINCT dt_competencia FROM rl_proced_cbo WHERE dt_competencia NOT BETWEEN $7 AND $8) AS "installedSigtapMonths",
-    team.type AS "teamType"
-  FROM source_bounds b LEFT JOIN selected_team team ON true
-  LEFT JOIN tb_dim_tempo first_day ON first_day.co_seq_dim_tempo = b.first_key
-    AND first_day.co_seq_dim_tempo = ${dayKey("first_day.dt_registro")}
-  LEFT JOIN tb_dim_tempo last_day ON last_day.co_seq_dim_tempo = least(b.last_attendance, b.last_procedure,
-      CASE WHEN team.type IS DISTINCT FROM '76' THEN b.last_visit END)
-    AND last_day.co_seq_dim_tempo = ${dayKey("last_day.dt_registro")}
-    AND b.last_attendance IS NOT NULL AND b.last_procedure IS NOT NULL AND (team.type = '76' OR b.last_visit IS NOT NULL)
-  LEFT JOIN tb_dim_tempo last_vaccine
-    ON last_vaccine.co_seq_dim_tempo = least(b.last_vaccine_record, b.last_vaccine_application)
-    AND b.last_vaccine_record IS NOT NULL AND b.last_vaccine_application IS NOT NULL
-    AND last_vaccine.co_seq_dim_tempo = ${dayKey("last_vaccine.dt_registro")}
-), periods AS (
-  SELECT to_char(month_start, 'YYYY-MM') AS month, (month_start + interval '1 month')::date AS upper_day,
-    (month_start + interval '1 month - 1 day')::date AS end_day
-  FROM generate_series($3::date, least($4::date, $5::date - interval '1 month'), '1 month'::interval) AS months(month_start)
-  WHERE (month_start + interval '1 month - 1 day')::date <= (SELECT cutoff::date FROM coverage)
-), ever_linked AS (
+// A consulta usa a trilha I/U/D e devolve somente agregados na variante principal.
+export function buildChronicCareBaseCtes(nominal: boolean) {
+  const sigtapExpr = nominal
+    ? `CASE WHEN $16 THEN ARRAY(SELECT DISTINCT dt_competencia FROM rl_proced_cbo WHERE dt_competencia NOT BETWEEN $7 AND $8) ELSE ARRAY[]::text[] END`
+    : `ARRAY(SELECT DISTINCT dt_competencia FROM rl_proced_cbo WHERE dt_competencia NOT BETWEEN $7 AND $8)`;
+  const linkedCtes = nominal
+    ? `latest_link AS (
+  SELECT DISTINCT ON (l.co_cidadao)
+    (SELECT month FROM periods LIMIT 1) AS month,
+    (SELECT upper_day FROM periods LIMIT 1) AS upper_day,
+    (SELECT end_day FROM periods LIMIT 1) AS end_day,
+    l.co_cidadao AS person,
+    l.co_tipo_auditoria, l.nu_cnes, l.nu_ine, l.dt_atualizacao_cadastro,
+    l.st_saida_cadastro_obito, l.st_saida_cadastro_territorio
+  FROM ta_cidadao_vinculacao_equipe l
+  WHERE EXISTS (SELECT 1 FROM periods)
+    AND l.dt_auditoria < (SELECT upper_day FROM periods LIMIT 1)
+  ORDER BY l.co_cidadao, l.dt_auditoria DESC, l.co_seq_tacidadaovinculacaoequp DESC
+), linked AS (
+  SELECT month, upper_day, end_day, person
+  FROM latest_link
+  WHERE co_tipo_auditoria IN ('I','U') AND nu_cnes = $1 AND nu_ine = $2
+    AND dt_atualizacao_cadastro < (upper_day::timestamp AT TIME ZONE 'America/Bahia')
+    AND st_saida_cadastro_obito = 0 AND st_saida_cadastro_territorio = 0
+), citizen_at_close AS (
+  SELECT DISTINCT ON (l.person)
+    l.month, l.upper_day, l.end_day, l.person,
+    c.co_tipo_auditoria, c.dt_nascimento AS birth, btrim(c.nu_cpf) AS cpf, btrim(c.nu_cns) AS cns,
+    NULLIF(btrim(c.no_cidadao), '') IS NOT NULL AS has_name, c.st_ativo, c.st_fora_area, c.st_faleceu, c.dt_obito
+  FROM linked l
+  JOIN ta_cidadao c ON c.co_seq_cidadao = l.person AND c.dt_auditoria < l.upper_day
+  ORDER BY l.person, c.dt_auditoria DESC, c.co_seq_tacidadao DESC
+)`
+    : `ever_linked AS (
   SELECT DISTINCT l.co_cidadao AS person
   FROM ta_cidadao_vinculacao_equipe l
   WHERE l.nu_cnes = $1 AND l.nu_ine = $2
@@ -94,7 +97,60 @@ WITH source_bounds AS (
   SELECT l.*, c.co_tipo_auditoria, c.birth, c.cpf, c.cns, c.has_name, c.st_ativo, c.st_fora_area, c.st_faleceu, c.dt_obito
   FROM linked l JOIN citizen_history c ON c.person = l.person
     AND c.dt_auditoria < l.upper_day AND (c.next_audit IS NULL OR c.next_audit >= l.upper_day)
-), identity_documents AS (
+)`;
+
+  const codeFilter = nominal ? "AND $9 IN ('C4', 'C5') AND c.code = $9" : "";
+  const c4CurrCid = diabetes("nu_cid", "''", "true");
+  const c4HistCid = diabetes("nu_cid", "''");
+  const c5Cid = hypertension("nu_cid", "''");
+  const c4CurrCiap = diabetes("''", "nu_ciap", "true");
+  const c5Ciap = hypertension("''", "nu_ciap");
+
+  return `
+WITH source_bounds AS (
+  SELECT
+    (SELECT min(co_dim_tempo) FROM tb_fat_atendimento_individual WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS first_key,
+    (SELECT max(co_dim_tempo) FROM tb_fat_atendimento_individual WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_attendance,
+    (SELECT max(co_dim_tempo) FROM tb_fat_visita_domiciliar WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_visit,
+    (SELECT max(co_dim_tempo) FROM tb_fat_proced_atend_proced WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_procedure,
+    (SELECT max(co_dim_tempo) FROM tb_fat_vacinacao WHERE co_dim_tempo BETWEEN 20130101 AND ${lastPossibleDay}) AS last_vaccine_record,
+    (SELECT max(co_dim_tempo_vacina_aplicada) FROM tb_fat_vacinacao_vacina
+      WHERE co_dim_tempo_vacina_aplicada BETWEEN 20130101 AND ${lastPossibleDay}) AS last_vaccine_application
+), selected_team AS (
+  SELECT min(t.nu_ms) AS type FROM tb_equipe e
+  JOIN tb_tipo_equipe t ON t.co_seq_tipo_equipe = e.tp_equipe
+  JOIN tb_unidade_saude u ON u.co_seq_unidade_saude = e.co_unidade_saude
+  WHERE u.nu_cnes = $1 AND e.nu_ine = $2 AND e.st_ativo = 1
+  HAVING count(DISTINCT t.nu_ms) = 1
+), coverage AS (
+  SELECT to_char(first_day.dt_registro, 'YYYY-MM-DD') AS "attendanceHistoryStarts",
+    to_char(last_day.dt_registro, 'YYYY-MM-DD') AS cutoff,
+    to_char(last_vaccine.dt_registro, 'YYYY-MM-DD') AS "vaccinationCutoff",
+    ${sigtapExpr} AS "installedSigtapMonths",
+    team.type AS "teamType"
+  FROM source_bounds b LEFT JOIN selected_team team ON true
+  LEFT JOIN tb_dim_tempo first_day ON first_day.co_seq_dim_tempo = b.first_key
+    AND first_day.co_seq_dim_tempo = ${dayKey("first_day.dt_registro")}
+  LEFT JOIN tb_dim_tempo last_day ON last_day.co_seq_dim_tempo = least(
+      b.last_attendance,
+      CASE WHEN b.last_procedure / 100 < b.last_attendance / 100 THEN b.last_procedure ELSE b.last_attendance END,
+      CASE WHEN team.type IS DISTINCT FROM '76' AND b.last_visit / 100 < b.last_attendance / 100 THEN b.last_visit ELSE b.last_attendance END
+    )
+    AND last_day.co_seq_dim_tempo = ${dayKey("last_day.dt_registro")}
+    AND b.last_attendance IS NOT NULL AND b.last_procedure IS NOT NULL AND (team.type = '76' OR b.last_visit IS NOT NULL)
+  LEFT JOIN tb_dim_tempo last_vaccine
+    ON last_vaccine.co_seq_dim_tempo = least(
+      CASE WHEN b.last_vaccine_record / 100 = b.last_attendance / 100 THEN b.last_attendance ELSE b.last_vaccine_record END,
+      CASE WHEN b.last_vaccine_application / 100 = b.last_attendance / 100 THEN b.last_attendance ELSE b.last_vaccine_application END
+    )
+    AND b.last_attendance IS NOT NULL AND b.last_vaccine_record IS NOT NULL AND b.last_vaccine_application IS NOT NULL
+    AND last_vaccine.co_seq_dim_tempo = ${dayKey("last_vaccine.dt_registro")}
+), periods AS (
+  SELECT to_char(month_start, 'YYYY-MM') AS month, (month_start + interval '1 month')::date AS upper_day,
+    (month_start + interval '1 month - 1 day')::date AS end_day
+  FROM generate_series($3::date, least($4::date, $5::date - interval '1 month'), '1 month'::interval) AS months(month_start)
+  WHERE (month_start + interval '1 month - 1 day')::date <= (SELECT cutoff::date FROM coverage)
+), ${linkedCtes}, identity_documents AS (
   SELECT c.month, c.upper_day, c.end_day, c.person, c.birth,
     CASE WHEN ${validCpf("c.cpf")} THEN c.cpf END AS cpf,
     CASE WHEN ${validCns("c.cns")} THEN c.cns END AS cns
@@ -129,12 +185,22 @@ WITH source_bounds AS (
   JOIN tb_unidade_saude u ON u.nu_cnes = d.nu_cnes
   JOIN tb_equipe e ON e.co_unidade_saude = u.co_seq_unidade_saude
   JOIN tb_tipo_equipe t ON t.co_seq_tipo_equipe = e.tp_equipe AND t.nu_ms IN ('70','76')
+), matched_cid AS (
+  SELECT co_seq_dim_cid AS id, ${c4CurrCid} AS c4_curr, ${c4HistCid} AS c4_hist, ${c5Cid} AS c5
+  FROM tb_dim_cid
+  WHERE ${nominal ? `($9 = 'C4' AND ${c4CurrCid}) OR ($9 = 'C5' AND ${c5Cid})` : `${c4CurrCid} OR ${c5Cid}`}
+), matched_ciap AS (
+  SELECT co_seq_dim_ciap AS id, ${c4CurrCiap} AS c4_curr, ${c5Ciap} AS c5
+  FROM tb_dim_ciap
+  WHERE ${nominal ? `($9 = 'C4' AND ${c4CurrCiap}) OR ($9 = 'C5' AND ${c5Ciap})` : `${c4CurrCiap} OR ${c5Ciap}`}
 ), diagnosis_facts AS (
   SELECT f.fact_person, c.code, NULLIF(btrim(a.nu_uuid_problema), '') AS problem, min(a.co_dim_tempo) AS first_day,
     min(a.co_dim_tempo) FILTER (WHERE c.historical) AS historical_first_day
   FROM (SELECT DISTINCT fact_person FROM fact_people) f
   JOIN tb_fat_atd_ind_problemas a ON a.co_fat_cidadao_pec = f.fact_person
     AND a.co_dim_tempo >= 20130101 AND a.co_dim_tempo < (SELECT ${dayKey("max(p.upper_day)")} FROM periods p)
+  LEFT JOIN matched_cid cid ON cid.id = a.co_dim_cid
+  LEFT JOIN matched_ciap ciap ON ciap.id = a.co_dim_ciap
   JOIN tb_fat_atendimento_individual encounter ON encounter.co_seq_fat_atd_ind = a.co_fat_atd_ind
     AND encounter.co_fat_cidadao_pec = f.fact_person AND encounter.co_dim_tempo = a.co_dim_tempo
   JOIN tb_dim_tempo d ON d.co_seq_dim_tempo = a.co_dim_tempo AND d.co_seq_dim_tempo = ${dayKey("d.dt_registro")}
@@ -142,12 +208,11 @@ WITH source_bounds AS (
   JOIN tb_dim_tipo_ficha form ON form.co_seq_dim_tipo_ficha = encounter.co_dim_tipo_ficha
   JOIN health_professionals pro ON pro.id = encounter.co_dim_profissional_1
   JOIN aps_units u ON u.id = encounter.co_dim_unidade_saude_1
-  LEFT JOIN tb_dim_cid cid ON cid.co_seq_dim_cid = a.co_dim_cid
-  LEFT JOIN tb_dim_ciap ciap ON ciap.co_seq_dim_ciap = a.co_dim_ciap
   CROSS JOIN LATERAL (VALUES
-    ('C4', ${diabetes("cid.nu_cid", "ciap.nu_ciap", "true")}, ${diabetes("cid.nu_cid", "ciap.nu_ciap")}),
-    ('C5', ${hypertension("cid.nu_cid", "ciap.nu_ciap")}, true)) c(code, eligible, historical)
-  WHERE c.eligible AND form.nu_identificador IN ('4','9')
+    ('C4', coalesce(cid.c4_curr, false) OR coalesce(ciap.c4_curr, false), coalesce(cid.c4_hist, false) OR coalesce(ciap.c4_curr, false)),
+    ('C5', coalesce(cid.c5, false) OR coalesce(ciap.c5, false), true)) c(code, eligible, historical)
+  WHERE (cid.id IS NOT NULL OR ciap.id IS NOT NULL) AND c.eligible ${codeFilter}
+    AND form.nu_identificador IN ('4','9')
     AND a.st_avaliado IS DISTINCT FROM 0 AND ${consultationCbo}
   GROUP BY f.fact_person, c.code, NULLIF(btrim(a.nu_uuid_problema), '')
 ), diagnoses AS (
@@ -159,6 +224,7 @@ WITH source_bounds AS (
     t.co_tipo_auditoria, t.co_ultimo_problema_evolucao, t.co_prontuario, t.co_unico_problema, t.co_ciap, t.co_cid10
   FROM diagnoses d JOIN ta_problema t ON t.nu_uuid_problema = d.problem AND t.dt_auditoria < d.upper_day
   JOIN tb_prontuario p ON p.co_seq_prontuario = t.co_prontuario AND p.co_cidadao = d.person
+  ${nominal ? "WHERE $9 IN ('C4', 'C5')" : ""}
   ORDER BY d.month, d.person, d.code, d.problem, t.co_seq_problema, t.dt_auditoria DESC, t.co_seq_taproblema DESC
 ), evolution_at_close AS (
   SELECT DISTINCT ON (p.month, p.co_ultimo_problema_evolucao) p.month, t.co_seq_problema_evolucao,
@@ -197,10 +263,15 @@ WITH source_bounds AS (
     AND v.code = d.code AND v.problem = d.problem
   GROUP BY d.month, d.person, d.code
 ), cohort AS (
-  SELECT month, person, code FROM condition_people WHERE eligible
+  SELECT month, person, code FROM condition_people WHERE eligible${nominal ? " AND code = $9" : ""}
   UNION ALL
-  SELECT month, person, 'C6' AS code FROM identified WHERE birth <= (end_day - interval '60 years')::date
-), ${chronicCareFacts}, cohort_evidence AS (
+  SELECT month, person, 'C6' AS code FROM identified WHERE ${nominal ? "$9 = 'C6' AND " : ""}birth <= (end_day - interval '60 years')::date
+), ${chronicCareFactsSql(nominal)}`;
+}
+
+export const chronicCareBaseCtes = buildChronicCareBaseCtes(false);
+
+export const chronicCareQuery = `${chronicCareBaseCtes}, cohort_evidence AS (
   SELECT c.month, c.code, count(*)::int AS eligible,
     count(*) FILTER (WHERE CASE WHEN c.code = 'C6' THEN f.consultation_twelve ELSE f.consultation_six END)::int AS consultation,
     count(*) FILTER (WHERE f.pressure)::int AS pressure,
@@ -233,3 +304,93 @@ WITH source_bounds AS (
   LEFT JOIN unresolved_conditions u ON u.month = p.month AND u.code = c.code
 )
 SELECT coverage.*, evidence.* FROM coverage LEFT JOIN evidence ON true`;
+
+export const chronicCareNominalQuery = `${buildChronicCareBaseCtes(true)},
+scored AS (
+  SELECT c.person,
+    COALESCE(NULLIF(btrim(p.no_social), ''), btrim(p.no_cidadao)) AS name,
+    p.dt_nascimento::date::text AS birth_date,
+    nullif(btrim(p.no_mae), '') AS mother_name,
+    nullif(btrim(p.nu_micro_area), '') AS micro_area,
+    (CASE WHEN $9 = 'C6' THEN coalesce(f.consultation_twelve, false) ELSE coalesce(f.consultation_six, false) END) AS consultation,
+    coalesce(f.pressure, false) AS pressure,
+    coalesce(f.anthropometry, false) AS anthropometry,
+    (cov."teamType" = '76' OR coalesce(f.visits, false)) AS visits,
+    coalesce(f.hemoglobin, false) AS hemoglobin,
+    coalesce(f.feet, false) AS feet,
+    coalesce(f.influenza, false) AS influenza,
+    (CASE $9
+      WHEN 'C4' THEN
+        (CASE WHEN coalesce(f.consultation_six, false) THEN 20 ELSE 0 END)
+        + (CASE WHEN coalesce(f.pressure, false) THEN 15 ELSE 0 END)
+        + (CASE WHEN coalesce(f.anthropometry, false) THEN 15 ELSE 0 END)
+        + (CASE WHEN (cov."teamType" = '76' OR coalesce(f.visits, false)) THEN 20 ELSE 0 END)
+        + (CASE WHEN coalesce(f.hemoglobin, false) THEN 15 ELSE 0 END)
+        + (CASE WHEN coalesce(f.feet, false) THEN 15 ELSE 0 END)
+      WHEN 'C5' THEN
+        (CASE WHEN coalesce(f.consultation_six, false) THEN 25 ELSE 0 END)
+        + (CASE WHEN coalesce(f.pressure, false) THEN 25 ELSE 0 END)
+        + (CASE WHEN coalesce(f.anthropometry, false) THEN 25 ELSE 0 END)
+        + (CASE WHEN (cov."teamType" = '76' OR coalesce(f.visits, false)) THEN 25 ELSE 0 END)
+      ELSE
+        (CASE WHEN coalesce(f.consultation_twelve, false) THEN 25 ELSE 0 END)
+        + (CASE WHEN coalesce(f.anthropometry, false) THEN 25 ELSE 0 END)
+        + (CASE WHEN (cov."teamType" = '76' OR coalesce(f.visits, false)) THEN 25 ELSE 0 END)
+        + (CASE WHEN coalesce(f.influenza, false) THEN 25 ELSE 0 END)
+    END)::int AS points
+  FROM cohort c
+  CROSS JOIN coverage cov
+  LEFT JOIN practice_by_person f ON f.month = c.month AND f.person = c.person
+  JOIN tb_cidadao p ON p.co_seq_cidadao = c.person
+  WHERE c.code = $9
+    AND ($12::text IS NULL OR strpos(lower(coalesce(p.no_social,'') || ' ' || coalesce(p.no_cidadao,'') || ' ' || coalesce(p.no_mae,'')), lower($12)) > 0)
+    AND ($13::text IS NULL OR COALESCE(NULLIF(btrim(p.nu_micro_area), ''), 'unknown') = $13)
+), filtered AS (
+  SELECT *
+  FROM scored
+  WHERE (
+    $15::text IS NOT NULL AND (
+      $14::text IS NULL
+      OR ($14::text = 'counted' AND (
+        ($15 = 'consultation' AND consultation)
+        OR ($15 = 'pressure' AND pressure)
+        OR ($15 = 'anthropometry' AND anthropometry)
+        OR ($15 = 'visits' AND visits)
+        OR ($15 = 'hemoglobin' AND hemoglobin)
+        OR ($15 = 'feet' AND feet)
+        OR ($15 = 'influenza' AND influenza)
+      ))
+      OR ($14::text = 'pending' AND (
+        ($15 = 'consultation' AND NOT consultation)
+        OR ($15 = 'pressure' AND NOT pressure)
+        OR ($15 = 'anthropometry' AND NOT anthropometry)
+        OR ($15 = 'visits' AND NOT visits)
+        OR ($15 = 'hemoglobin' AND NOT hemoglobin)
+        OR ($15 = 'feet' AND NOT feet)
+        OR ($15 = 'influenza' AND NOT influenza)
+      ))
+    )
+  ) OR (
+    $15::text IS NULL AND (
+      $14::text IS NULL
+      OR ($14::text = 'counted' AND points = 100)
+      OR ($14::text = 'pending' AND points < 100)
+    )
+  )
+), unfiltered_stats AS (
+  SELECT
+    (SELECT count(*)::int FROM cohort WHERE code = $9) AS unfiltered_eligible,
+    (SELECT count(*) FILTER (WHERE unverified AND NOT eligible)::int FROM condition_people WHERE code = $9) AS unverified_count
+), total_count AS (
+  SELECT count(*)::int AS total FROM filtered
+), page_rows AS (
+  SELECT * FROM filtered ORDER BY name, person LIMIT $10 OFFSET $11
+)
+SELECT cov.cutoff, cov."attendanceHistoryStarts", cov."vaccinationCutoff",
+  cov."installedSigtapMonths", cov."teamType",
+  us.unfiltered_eligible, us.unverified_count, total_count.total,
+  page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area, page_rows.points,
+  page_rows.consultation, page_rows.pressure, page_rows.anthropometry, page_rows.visits,
+  page_rows.hemoglobin, page_rows.feet, page_rows.influenza
+FROM coverage cov CROSS JOIN unfiltered_stats us CROSS JOIN total_count LEFT JOIN page_rows ON true
+ORDER BY page_rows.name, page_rows.person`;

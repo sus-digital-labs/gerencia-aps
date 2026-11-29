@@ -1,8 +1,10 @@
+import { TRPCError } from "@trpc/server";
 import { shiftApsCompetence } from "@shared/aps-competence";
+import { buildNominalPracticeItems, type PracticeStatus } from "@shared/indicator-practices";
 import type { PecTeamScope } from "@shared/pec-scope";
 import { queryPEC } from "../pec-db";
 import { competenceEnd } from "./pec-quality-source";
-import { chronicCareQuery } from "./pec-chronic-evidence";
+import { chronicCareNominalQuery, chronicCareQuery } from "./pec-chronic-evidence";
 import { chronicSigtapCodes } from "./pec-chronic-facts";
 import { SIGTAP_FIRST_COMPETENCE, SIGTAP_LAST_COMPETENCE, sigtapCompatibilityParameter } from "./pec-preventive-sigtap";
 import { chronicCareCriteria, chronicCareFirstSupportedMonth, chronicCareScore, type ChronicCareCode, type ChronicPractice,
@@ -110,4 +112,113 @@ export async function loadPecChronicCare(scope: PecTeamScope, firstMonth: string
     byMonth.set(month, { C4: entry("C4"), C5: entry("C5"), C6: entry("C6") });
   }
   return { sourceThrough, byMonth };
+}
+
+type ChronicNominalRow = {
+  cutoff: string | null;
+  attendanceHistoryStarts: string | null;
+  vaccinationCutoff: string | null;
+  installedSigtapMonths: string[] | null;
+  teamType: string | null;
+  unfiltered_eligible: number | null;
+  unverified_count: number | null;
+  total: number | null;
+  name: string | null;
+  birth_date: string | null;
+  mother_name: string | null;
+  micro_area: string | null;
+  points: number | null;
+  consultation: boolean | null;
+  pressure: boolean | null;
+  anthropometry: boolean | null;
+  visits: boolean | null;
+  hemoglobin: boolean | null;
+  feet: boolean | null;
+  influenza: boolean | null;
+};
+
+export async function loadChronicContributions(input: PecTeamScope & {
+  code: ChronicCareCode;
+  month: string;
+  page: number;
+  pageSize: number;
+  currentMonth: string;
+  contribution?: "counted" | "pending";
+  search?: string;
+  area?: string;
+  practice?: string;
+}) {
+  if (input.month < chronicCareFirstSupportedMonth) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A lista nominal deste indicador está disponível a partir de 2025-10." });
+  }
+  const missingSigtapMonths = Array.from({ length: 12 }, (_, index) => shiftApsCompetence(input.month, -index).replace("-", ""))
+    .filter(key => key < SIGTAP_FIRST_COMPETENCE || key > SIGTAP_LAST_COMPETENCE);
+  const rows = await queryPEC<ChronicNominalRow>(chronicCareNominalQuery, [
+    input.cnes,
+    input.ine,
+    `${input.month}-01`,
+    `${input.month}-01`,
+    `${input.currentMonth}-01`,
+    sigtapCompatibility,
+    SIGTAP_FIRST_COMPETENCE,
+    SIGTAP_LAST_COMPETENCE,
+    input.code,
+    input.pageSize + 1,
+    (input.page - 1) * input.pageSize,
+    input.search || null,
+    input.area || null,
+    input.contribution || null,
+    input.practice || null,
+    missingSigtapMonths.length > 0,
+  ]);
+  const cov = rows[0];
+  const cutoff = cov?.cutoff ?? null;
+  const end = competenceEnd(input.month);
+  if (!cutoff || input.month > cutoff.slice(0, 7) || cutoff < end || input.month >= input.currentMonth) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O recorte da cópia não cobre toda a competência encerrada." });
+  }
+  if (cov?.teamType !== "70" && cov?.teamType !== "76") {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O vínculo do tipo de equipe ainda não foi comprovado no PEC local." });
+  }
+  if (!cov.attendanceHistoryStarts || cov.attendanceHistoryStarts > `${shiftApsCompetence(input.month, -11)}-01`) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O histórico local de atendimentos não cobre a janela de 12 meses." });
+  }
+  const installedSigtap = cov.installedSigtapMonths ?? [];
+  if (missingSigtapMonths.some(key => !installedSigtap.includes(key))) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A série de competências SIGTAP no PEC está incompleta." });
+  }
+  if (input.code === "C6" && (!cov.vaccinationCutoff || cov.vaccinationCutoff < end)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Os registros locais de vacinação não cobrem a competência encerrada." });
+  }
+  if ((cov.unfiltered_eligible ?? 0) === 0 && (cov.unverified_count ?? 0) > 0) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Há condições registradas sem situação ativa local comprovada." });
+  }
+  const teamType = cov.teamType;
+  const isEap = teamType === "76";
+  const people = rows.flatMap(row => {
+    if (row.name === null) return [];
+    const statuses: Record<string, PracticeStatus> = {};
+    for (const practice of chronicCareCriteria[input.code]) {
+      const flag = row[practice.id as keyof ChronicNominalRow];
+      statuses[practice.id] = flag ? "met" : "pending";
+    }
+    return [{
+      name: row.name,
+      birthDate: row.birth_date,
+      motherName: row.mother_name,
+      microArea: row.micro_area,
+      numerator: row.points ?? 0,
+      denominator: 100,
+      practices: buildNominalPracticeItems(input.code, statuses, { isEap }),
+    }];
+  });
+  return {
+    rows: people.slice(0, input.pageSize),
+    total: cov?.total ?? 0,
+    page: input.page,
+    hasNextPage: input.page < 500 && people.length > input.pageSize,
+    sourceThrough: cutoff,
+    teamType,
+    eapAutoCredit: isEap,
+  };
 }

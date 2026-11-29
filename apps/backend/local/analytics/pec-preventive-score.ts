@@ -17,10 +17,12 @@ export function preventiveScore(counts: Partial<Record<PreventivePractice, Pract
     const observed = counts[practice as PreventivePractice];
     if (!observed) return null;
     const { linkedPeople, peopleWithEvidence } = observed;
-    if (!Number.isSafeInteger(linkedPeople) || linkedPeople <= 0 || !Number.isSafeInteger(peopleWithEvidence)
+    if (!Number.isSafeInteger(linkedPeople) || linkedPeople < 0 || !Number.isSafeInteger(peopleWithEvidence)
       || peopleWithEvidence < 0 || peopleWithEvidence > linkedPeople) return null;
+    if (linkedPeople === 0) continue;
     numerator += weight * peopleWithEvidence / linkedPeople;
     denominator += weight;
   }
+  if (denominator <= 0) return null;
   return { numerator, denominator, value: 100 * numerator / denominator, unit: "percent" as const };
 }

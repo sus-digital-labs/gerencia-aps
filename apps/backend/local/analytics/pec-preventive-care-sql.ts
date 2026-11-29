@@ -29,7 +29,7 @@ const knownPracticeCodes = [...new Set([...examCodes, ...careAbp])];
 
 // $1 competências, $2 primeiro dia do mês seguinte, $3 CNES, $4 INE, $5 limite do mês atual,
 // $6 projeção SIGTAP e $7/$8 limites da série histórica de competências da projeção.
-export const preventiveCareSql = `WITH periods AS (
+export const preventiveCareBaseCtes = `WITH periods AS (
     SELECT month, after_month, after_month-1 AS anchor FROM unnest($1::text[], $2::date[]) p(month,after_month)
   ), bounds AS (
     SELECT min(anchor) AS first_anchor, max(after_month) AS latest,
@@ -56,9 +56,17 @@ export const preventiveCareSql = `WITH periods AS (
       ) AS team_qualified
     FROM coverage_days c
     LEFT JOIN tb_dim_tempo ti ON ti.co_seq_dim_tempo=c.individual_day AND ti.co_seq_dim_tempo::text=to_char(ti.dt_registro,'YYYYMMDD')
-    LEFT JOIN tb_dim_tempo tp ON tp.co_seq_dim_tempo=c.procedure_day AND tp.co_seq_dim_tempo::text=to_char(tp.dt_registro,'YYYYMMDD')
-    LEFT JOIN tb_dim_tempo tv ON tv.co_seq_dim_tempo=least(c.vaccination_day,c.dose_day)
-      AND c.vaccination_day IS NOT NULL AND c.dose_day IS NOT NULL
+    LEFT JOIN tb_dim_tempo tp ON tp.co_seq_dim_tempo=(
+      CASE WHEN c.individual_day IS NOT NULL AND c.procedure_day IS NOT NULL
+        AND c.procedure_day / 100 = c.individual_day / 100
+        THEN c.individual_day ELSE c.procedure_day END
+    ) AND tp.co_seq_dim_tempo::text=to_char(tp.dt_registro,'YYYYMMDD')
+    LEFT JOIN tb_dim_tempo tv ON tv.co_seq_dim_tempo=(
+      least(
+        CASE WHEN c.vaccination_day / 100 = c.individual_day / 100 THEN c.individual_day ELSE c.vaccination_day END,
+        CASE WHEN c.dose_day / 100 = c.individual_day / 100 THEN c.individual_day ELSE c.dose_day END
+      )
+    ) AND c.individual_day IS NOT NULL AND c.vaccination_day IS NOT NULL AND c.dose_day IS NOT NULL
       AND tv.co_seq_dim_tempo::text=to_char(tv.dt_registro,'YYYYMMDD')
   ), scoped_people AS (
     SELECT DISTINCT h.co_cidadao FROM ta_cidadao_vinculacao_equipe h
@@ -125,6 +133,7 @@ export const preventiveCareSql = `WITH periods AS (
   ), appointments AS (
     SELECT cp.co_cidadao,t.dt_registro AS day,f.dt_nascimento AS birth,c.nu_cbo AS cbo,
       upper(concat_ws('|',f.ds_filtro_proced_avaliados,f.ds_filtro_proced_solicitados)) AS exams,
+      upper(f.ds_filtro_proced_avaliados) AS performed_exams,
       upper(replace(f.ds_filtro_cids,'.','')) AS cids,upper(f.ds_filtro_ciaps) AS ciaps,
       participation.nu_identificador AS participation
     FROM appointment_people people
@@ -215,7 +224,9 @@ export const preventiveCareSql = `WITH periods AS (
   ), observations AS (
     SELECT e.co_cidadao,e.day,e.birth,CASE WHEN e.code IN (${literals(breast)}) THEN 'D' ELSE 'A' END AS practice,
       CASE WHEN e.code='${molecular}' THEN 60 WHEN e.code IN (${literals(breast)}) THEN 24 ELSE 36 END AS lookback,
-      CASE WHEN NOT e.performed THEN true
+      -- 0201020084 (autocoleta HPV) é procedimento administrativo sem restrição de CBO em rl_proced_cbo/SIGTAP;
+      -- o MIP já aplica os CBOs médicos e de enfermagem previstos no Quadro 02 da SEI 0054641718.
+      CASE WHEN NOT e.performed OR e.code = '0201020084' THEN true
         WHEN historical.code IS NOT NULL OR local.code IS NOT NULL THEN true
         WHEN to_char(e.day,'YYYYMM') BETWEEN $7 AND $8 OR coverage.month IS NOT NULL THEN false
         ELSE NULL END AS qualified
@@ -225,22 +236,24 @@ export const preventiveCareSql = `WITH periods AS (
     LEFT JOIN local_procedure_cbo local ON local.code=e.code AND local.cbo=e.cbo AND local.competence=to_char(e.day,'YYYYMM')
     LEFT JOIN local_sigtap_months coverage ON coverage.month=to_char(e.day,'YYYYMM')
     UNION ALL
-    SELECT a.co_cidadao,a.day,a.birth,'C',12,(a.participation IN ('2','3','4','5','6')) IS TRUE
+    SELECT a.co_cidadao,a.day,a.birth,'C',12,(a.participation IN ('2','3','4','5','6') OR ${hasCode("a.performed_exams", ["0301010250"])}) IS TRUE
     FROM appointments a WHERE ${hasCode("a.cids", sexualReproductiveCid)}
       OR ${hasCode("a.ciaps", sexualReproductiveCiap)} OR ${hasCode("a.exams", careAbp)}
     UNION ALL
     SELECT v.co_cidadao,v.day,v.birth,'B',NULL,v.qualified
     FROM vaccines v WHERE extract(year FROM age(v.day,v.birth)) BETWEEN 9 AND 14
   ), person_observations AS (
-    SELECT c.month,c.practice,c.person,bool_or(o.qualified) IS TRUE AS qualified,
+    SELECT c.month,c.practice,c.person,c.co_cidadao,bool_or(o.qualified) IS TRUE AS qualified,
       bool_or(o.qualified IS FALSE) AS incomplete,
       bool_or(o.day IS NOT NULL AND o.qualified IS NULL) AS missing_sigtap
     FROM cohorts c LEFT JOIN observations o ON o.co_cidadao=c.co_cidadao AND o.practice=c.practice
       AND o.birth=c.dt_nascimento AND o.day>=c.dt_nascimento AND o.day<=c.anchor
       AND (o.lookback IS NULL OR o.day>=(c.anchor+1-make_interval(months=>o.lookback))::date)
       AND (o.lookback IS DISTINCT FROM 60 OR c.month>='2026-01')
-    GROUP BY c.month,c.practice,c.person
-  ), totals AS (
+    GROUP BY c.month,c.practice,c.person,c.co_cidadao
+  )`;
+
+export const preventiveCareSql = `${preventiveCareBaseCtes}, totals AS (
     SELECT month,practice,count(*) AS linked_people,
       count(*) FILTER (WHERE qualified) AS people_with_evidence,
       count(*) FILTER (WHERE NOT qualified AND incomplete) AS incomplete_evidence,
@@ -253,3 +266,85 @@ export const preventiveCareSql = `WITH periods AS (
   FROM periods p CROSS JOIN coverage CROSS JOIN (VALUES ('A'),('B'),('C'),('D')) k(practice)
   LEFT JOIN totals t ON t.month=p.month AND t.practice=k.practice
   ORDER BY p.month,k.practice`;
+
+export const preventiveCareNominalSql = `${preventiveCareBaseCtes}, person_summary AS (
+    SELECT co_cidadao,
+      coalesce(max(CASE WHEN practice = 'A' THEN CASE WHEN qualified THEN 'met' WHEN incomplete OR missing_sigtap THEN 'incomplete' ELSE 'pending' END END), 'not_applicable') AS status_a,
+      coalesce(max(CASE WHEN practice = 'B' THEN CASE WHEN qualified THEN 'met' WHEN incomplete OR missing_sigtap THEN 'incomplete' ELSE 'pending' END END), 'not_applicable') AS status_b,
+      coalesce(max(CASE WHEN practice = 'C' THEN CASE WHEN qualified THEN 'met' WHEN incomplete OR missing_sigtap THEN 'incomplete' ELSE 'pending' END END), 'not_applicable') AS status_c,
+      coalesce(max(CASE WHEN practice = 'D' THEN CASE WHEN qualified THEN 'met' WHEN incomplete OR missing_sigtap THEN 'incomplete' ELSE 'pending' END END), 'not_applicable') AS status_d,
+      count(*) FILTER (WHERE qualified)::int AS met_count,
+      count(*)::int AS applicable_count
+    FROM person_observations
+    GROUP BY co_cidadao
+  ), scoped_rows AS (
+    SELECT s.co_cidadao,
+      COALESCE(NULLIF(btrim(p.no_social), ''), btrim(p.no_cidadao)) AS name,
+      p.dt_nascimento::date::text AS birth_date,
+      nullif(btrim(p.no_mae), '') AS mother_name,
+      nullif(btrim(p.nu_micro_area), '') AS micro_area,
+      s.status_a, s.status_b, s.status_c, s.status_d, s.met_count, s.applicable_count
+    FROM person_summary s
+    JOIN tb_cidadao p ON p.co_seq_cidadao = s.co_cidadao
+    WHERE ($11::text IS NULL OR strpos(lower(coalesce(p.no_social,'') || ' ' || coalesce(p.no_cidadao,'') || ' ' || coalesce(p.no_mae,'')), lower($11)) > 0)
+      AND ($12::text IS NULL OR COALESCE(NULLIF(btrim(p.nu_micro_area), ''), 'unknown') = $12)
+  ), filtered AS (
+    SELECT *
+    FROM scoped_rows
+    WHERE (
+      $14::text IS NOT NULL AND (
+        (($14 = 'A' AND status_a <> 'not_applicable')
+          OR ($14 = 'B' AND status_b <> 'not_applicable')
+          OR ($14 = 'C' AND status_c <> 'not_applicable')
+          OR ($14 = 'D' AND status_d <> 'not_applicable'))
+        AND (
+          $13::text IS NULL
+          OR ($13::text = 'counted' AND (
+            ($14 = 'A' AND status_a = 'met') OR ($14 = 'B' AND status_b = 'met')
+            OR ($14 = 'C' AND status_c = 'met') OR ($14 = 'D' AND status_d = 'met')
+          ))
+          OR ($13::text = 'pending' AND (
+            ($14 = 'A' AND status_a IN ('pending', 'incomplete')) OR ($14 = 'B' AND status_b IN ('pending', 'incomplete'))
+            OR ($14 = 'C' AND status_c IN ('pending', 'incomplete')) OR ($14 = 'D' AND status_d IN ('pending', 'incomplete'))
+          ))
+        )
+      )
+    ) OR (
+      $14::text IS NULL AND (
+        $13::text IS NULL
+        OR ($13::text = 'counted' AND met_count = applicable_count)
+        OR ($13::text = 'pending' AND met_count < applicable_count)
+      )
+    )
+  ), practice_totals AS (
+    SELECT
+      count(*) FILTER (WHERE practice = 'A')::int AS total_a,
+      count(*) FILTER (WHERE practice = 'A' AND qualified)::int AS met_a,
+      count(*) FILTER (WHERE practice = 'A' AND NOT qualified AND missing_sigtap)::int AS missing_sigtap_a,
+      count(*) FILTER (WHERE practice = 'B')::int AS total_b,
+      count(*) FILTER (WHERE practice = 'B' AND qualified)::int AS met_b,
+      count(*) FILTER (WHERE practice = 'B' AND NOT qualified AND missing_sigtap)::int AS missing_sigtap_b,
+      count(*) FILTER (WHERE practice = 'C')::int AS total_c,
+      count(*) FILTER (WHERE practice = 'C' AND qualified)::int AS met_c,
+      count(*) FILTER (WHERE practice = 'C' AND NOT qualified AND missing_sigtap)::int AS missing_sigtap_c,
+      count(*) FILTER (WHERE practice = 'D')::int AS total_d,
+      count(*) FILTER (WHERE practice = 'D' AND qualified)::int AS met_d,
+      count(*) FILTER (WHERE practice = 'D' AND NOT qualified AND missing_sigtap)::int AS missing_sigtap_d
+    FROM person_observations
+  ), total_count AS (
+    SELECT count(*)::int AS total FROM filtered
+  ), page_rows AS (
+    SELECT * FROM filtered ORDER BY name, co_cidadao LIMIT $9 OFFSET $10
+  )
+  SELECT cov.individual_cutoff, cov.procedure_cutoff, cov.vaccine_cutoff,
+    cov.history_start, cov.team_qualified,
+    pt.total_a, pt.met_a, pt.missing_sigtap_a,
+    pt.total_b, pt.met_b, pt.missing_sigtap_b,
+    pt.total_c, pt.met_c, pt.missing_sigtap_c,
+    pt.total_d, pt.met_d, pt.missing_sigtap_d,
+    total_count.total,
+    page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
+    page_rows.status_a, page_rows.status_b, page_rows.status_c, page_rows.status_d,
+    page_rows.met_count, page_rows.applicable_count
+  FROM coverage cov CROSS JOIN practice_totals pt CROSS JOIN total_count LEFT JOIN page_rows ON true
+  ORDER BY page_rows.name, page_rows.co_cidadao`;

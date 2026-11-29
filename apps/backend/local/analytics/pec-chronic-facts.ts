@@ -4,7 +4,10 @@ export const consultationCbo = "cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253)[0-9]{2
 const historicalMeasurementCbo = "(cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|3222)[0-9]{2}$' OR cbo.nu_cbo = '515105')";
 const currentPressureCbo = "cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|2232|2234|2236|2237|2238|2239|2241|3222|3224)[0-9]{2}$'";
 const currentAnthropometryCbo = "(cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|2232|2234|2236|2237|2238|2239|2241|3222)[0-9]{2}$' OR cbo.nu_cbo = '515105')";
-const hba1cCbo = "cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|2232|2237|3222)[0-9]{2}$'";
+const historicalHba1cCbo = "cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|2232|2237|3222)[0-9]{2}$'";
+const currentHba1cCbo = "cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|2232|2234|2237|3222)[0-9]{2}$'";
+const hba1cCbo = (alias: string) =>
+  `(CASE WHEN ${alias}.month >= '${chronicCareCurrentMethodFrom}' THEN ${currentHba1cCbo} ELSE ${historicalHba1cCbo} END)`;
 const footCbo = "cbo.nu_cbo ~ '^(2235|2231|2251|2252|2253|2234|2236|2239)[0-9]{2}$'";
 const hba1c = "('0202010503', 'ABEX008')";
 const anthropometry = "('0101040024', '0101040083', '0101040075')";
@@ -19,7 +22,8 @@ export const dayKey = (date: string) => `to_char(${date}, 'YYYYMMDD')::integer`;
 
 // As fontes estabelecem evidência positiva da prática na cópia. A ausência de
 // uma ocorrência local não prova que a pessoa deixou de receber o cuidado.
-export const chronicCareFacts = `cohort_members AS (
+export function chronicCareFactsSql(isolated = false) {
+  return `cohort_members AS (
   SELECT month, array_agg(DISTINCT person) AS people FROM cohort GROUP BY month
 ), cohort_facts AS (
   SELECT DISTINCT f.month, f.person, f.fact_person, f.birth, ${dayKey("f.upper_day")} AS upper_key,
@@ -104,7 +108,7 @@ export const chronicCareFacts = `cohort_members AS (
     AND a.co_dim_tempo >= p.lower_key AND a.co_dim_tempo < p.upper_key
   JOIN tb_dim_tipo_ficha form ON form.co_seq_dim_tipo_ficha = a.co_dim_tipo_ficha AND form.nu_identificador IN ('4','9')
   JOIN tb_dim_procedimento exam ON exam.co_seq_dim_procedimento = a.co_dim_procedimento AND exam.co_proced IN ${hba1c}
-  WHERE NULLIF(btrim(a.nu_uuid_ficha), '') IS NOT NULL AND a.nu_atendimento IS NOT NULL
+  WHERE ${isolated ? "$9 = 'C4' AND " : ""}NULLIF(btrim(a.nu_uuid_ficha), '') IS NOT NULL AND a.nu_atendimento IS NOT NULL
   UNION ALL
   SELECT a.month, a.person, a.day_key, a.co_dim_profissional, a.co_dim_cbo, a.co_dim_unidade_saude,
     a.pressure_procedure, false, false
@@ -116,12 +120,12 @@ export const chronicCareFacts = `cohort_members AS (
   FROM tb_proced proc
   JOIN rl_proced_cbo r ON r.co_proced = proc.co_seq_proced AND r.st_ativo = 1
   JOIN tb_cbo cbo ON cbo.co_cbo = r.co_cbo
-  WHERE r.dt_competencia NOT BETWEEN $7 AND $8 AND proc.co_proced IN (${chronicProcedures})
+  WHERE ${isolated ? "$16 AND " : ""}r.dt_competencia NOT BETWEEN $7 AND $8 AND proc.co_proced IN (${chronicProcedures})
 ), qualified_procedures AS (
   SELECT a.month, a.person, d.dt_registro::date AS day, proc.co_proced,
     (proc.co_proced = '0301100039' AND ${measurementCbo("a", currentPressureCbo)}) AS pressure,
     (proc.co_proced IN ${anthropometry} AND ${measurementCbo("a", currentAnthropometryCbo)}) AS anthropometry,
-    (proc.co_proced IN ${hba1c} AND ${hba1cCbo}) AS hemoglobin,
+    (proc.co_proced IN ${hba1c} AND ${hba1cCbo("a")}) AS hemoglobin,
     (proc.co_proced = '0301040095' AND ${footCbo}) AS feet,
     ((proc.co_proced = '0301010030' AND cbo.nu_cbo ~ '^2235[0-9]{2}$')
       OR (proc.co_proced = '0301010064' AND cbo.nu_cbo ~ '^(2231|2251|2252|2253)[0-9]{2}$')
@@ -162,14 +166,18 @@ export const chronicCareFacts = `cohort_members AS (
     AND d.co_seq_dim_tempo = ${dayKey("d.dt_registro")}
   JOIN tb_dim_imunobiologico product ON product.co_seq_dim_imunobiologico = v.co_dim_imunobiologico
   JOIN tb_dim_dose_imunobiologico dose ON dose.co_seq_dim_dose_imunobiologico = v.co_dim_dose_imunobiologico
-  JOIN tb_dim_estrategia_vacinacao strategy ON strategy.co_seq_dim_estrategia_vacnacao = v.co_dim_estrategia_vacinacao
-  JOIN tb_dim_imunobiologico_fabrcnt manufacturer ON manufacturer.co_seq_dim_imunobiol_fabrc = v.co_dim_imunobiologico_fabrc
+  LEFT JOIN tb_dim_estrategia_vacinacao strategy ON strategy.co_seq_dim_estrategia_vacnacao = v.co_dim_estrategia_vacinacao
+  LEFT JOIN tb_dim_imunobiologico_fabrcnt manufacturer ON manufacturer.co_seq_dim_imunobiol_fabrc = v.co_dim_imunobiologico_fabrc
   JOIN tb_dim_tipo_ficha form ON form.co_seq_dim_tipo_ficha = a.co_dim_tipo_ficha
   JOIN health_professionals pro ON pro.id = v.co_dim_profissional
   JOIN aps_units unit ON unit.id = v.co_dim_unidade_saude
-  WHERE product.nu_identificador IN ('33','77') AND dose.nu_identificador = '9'
-    AND strategy.nu_identificador ~ '^[0-9]+$' AND NULLIF(btrim(v.no_lote), '') IS NOT NULL
-    AND NULLIF(btrim(manufacturer.no_fabricante), '') IS NOT NULL
+  WHERE ${isolated ? "$9 = 'C6' AND " : ""}product.nu_identificador IN ('33','77')
+    AND dose.nu_identificador IN ('1','2','8','9')
+    AND (coalesce(v.st_registro_anterior, 0) = 1
+      OR (strategy.nu_identificador ~ '^[0-9]+$'
+        AND NULLIF(btrim(v.no_lote), '') IS NOT NULL
+        AND NULLIF(btrim(manufacturer.no_fabricante), '') IS NOT NULL
+        AND coalesce(btrim(manufacturer.no_fabricante), '-') NOT IN ('-', 'Não informado', 'NÃO INFORMADO')))
     AND form.nu_identificador IN ('9','14') AND NULLIF(btrim(a.nu_uuid_ficha), '') IS NOT NULL
     AND v.nu_uuid_ficha = a.nu_uuid_ficha AND v.nu_atendimento = a.nu_atendimento
     AND coalesce(v.st_aplicado_exterior, 0) = 0
@@ -196,3 +204,6 @@ export const chronicCareFacts = `cohort_members AS (
   FROM practice_facts f JOIN periods p ON p.month = f.month
   GROUP BY f.month, f.person
 )`;
+}
+
+export const chronicCareFacts = chronicCareFactsSql(false);
