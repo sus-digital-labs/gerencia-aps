@@ -167,7 +167,7 @@ export function FinancialSummaryPage() {
                         {typeof row.value === "number" ? `${formatPecNumber.format(row.value)}%` : "—"}
                       </TableCell>
                       <TableCell>
-                        {row.concept ? <ConceptChip concept={row.concept} /> : <PecStatusChip result={{ status: row.status as "NO_DATA" }} emptyLabel="Pendente" />}
+                        {row.concept ? <ConceptChip concept={row.concept} /> : <Badge variant="outline">Pendente</Badge>}
                       </TableCell>
                     </TableRow>
                   ))}

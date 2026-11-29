@@ -21,9 +21,10 @@ export function OralHealthPregnantPage() {
   const panel = usePecPanel(scope.team, scope.month, ["C3"]);
   const metric = panel.data?.indicators.find(item => item.code === "C3");
   const result = metric?.history.find(item => item.referenceMonth === scope.month);
-  const practiceK = result?.status === "READY" && "criteria" in result
-    ? result.criteria?.find((item: { id: string }) => item.id === "K")
+  const criteriaList = result?.status === "READY" && "criteria" in result && Array.isArray(result.criteria)
+    ? (result.criteria as Array<{ id: string; observedOngoing?: number | null; observedCompleted?: number | null }>)
     : undefined;
+  const practiceK = criteriaList?.find(item => item.id === "K");
   const canNominal = hasPermission(user, "page:lista-nominal") && scope.nominalAllowed;
   const nominalReady = canNominal && canOpenNominalForResult("C3", result, scope.month, scope.currentMonth);
   const error = scope.directory.error ?? panel.error;
@@ -119,7 +120,7 @@ export function OralHealthPregnantPage() {
 
         {scope.team && canNominal && result && !nominalReady && (
           <p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-            {nominalUnavailableTitle("C3", result, scope.month, scope.currentMonth)}
+            {nominalUnavailableTitle(result.status)}
           </p>
         )}
       </div>

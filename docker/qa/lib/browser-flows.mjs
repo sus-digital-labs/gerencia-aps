@@ -398,7 +398,8 @@ export async function browserFlows(ctx) {
   await open(`/vinculos?${primary}&competencia=2025-10`);
   await see("Contribuições nominais");
   await see("Nascimento / Idade");
-  await see("Cadastro (CI / CDT)");
+  await see("Eixo A · Vínculo / Cadastro");
+  await see("Eixo B · Linhas de Cuidado (C2–C7)");
   await see("Acompanhamento / Motivo");
   await see("Exportar CSV");
   // Detalhe abaixo da linha: critérios, cadastros e contatos com ícone e palavra para cada situação.
@@ -460,11 +461,12 @@ export async function browserFlows(ctx) {
   await see("Responsável sintético");
   await see("Manhã");
   await click("button", "Recolher");
-  const acsTabs = ["Visitas", "Mapa", "Produção", "ACS com visitas", "Tarefas", "Desempenho", "Histórico", "Comparativo", "Auditoria", "Metas"];
+  const acsTabs = ["Visitas", "Busca ativa", "Mapa", "Produção", "ACS com visitas", "Tarefas", "Desempenho", "Histórico", "Comparativo", "Auditoria", "Metas"];
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('main [role=tab]')).map(tab => tab.textContent.trim())"), acsTabs);
   assert.equal(await evaluate("document.querySelector('main [role=tab][aria-selected=true]')?.textContent.trim()"), "Visitas");
   await see("ACS sintético");
   for (const [tab, expected] of [
+    ["Busca ativa", "Busca ativa territorial consolidada"],
     ["Mapa", "6 visitas em 1 célula"], ["Produção", "Produção por ACS"],
     ["ACS com visitas", "Ver desempenho"], ["Desempenho", "Selecione um ACS para consultar o desempenho"],
     ["Histórico", "Defina os filtros e clique em Buscar"], ["Comparativo", "Comparativo de visitas"],
@@ -671,6 +673,56 @@ export async function browserFlows(ctx) {
   await click('button[aria-label="Fechar Deda IA"]');
   await until("Doca fechada após Deda produção", () => evaluate("getComputedStyle(document.documentElement).getPropertyValue('--deda-dock-w').trim() === '0px'"));
   console.log("PASS Chromium: C2-C7 (Cenário A, paginação C6, C7 ponderado + CSV, CSV seguro, eAP 76, Cenário B 412 UI e Deda produção)");
+
+  // Fases 2-6: Dois eixos /vinculos, ?tab=nominal + quadrimestre, /acs/busca-ativa, /qualidade, odonto gestantes, financeiro e admin
+  await open(`/vinculos?${primary}&competencia=2025-10`);
+  await see("Classificação em dois eixos");
+  await see("Eixo A");
+  await see("Eixo B");
+
+  await open(`/indicador/C3?${c27Esf}&competencia=2026-08&tab=nominal`);
+  await see("Estágio da coorte");
+  await click('main [role="tab"]', "Visão Geral");
+  await click("main button", "Quadrimestre");
+  await see("2º Quadrimestre de 2026");
+
+  await open("/acs/busca-ativa");
+  await see("Busca ativa territorial consolidada");
+
+  await open(`/saude-bucal/gestantes?${c27Esf}&competencia=2026-08`);
+  await see("Saúde Bucal · Gestantes (recorte C3)");
+
+  await open(`/indicadores-aps/resumo-financeiro?${c27Esf}&competencia=2026-08`);
+  await see("Estimativa em R$ bloqueada por ausência de parâmetros financeiros oficiais");
+
+  await open("/administracao/atencao");
+  await see("Atenção Operacional");
+  await open("/administracao/brasao");
+  await see("Alterar Brasão Municipal");
+  await open("/administracao/sistemas-externos");
+  await see("Sistemas Externos e Integrações");
+
+  await open("/qualidade");
+  await see("Qualidade de Dados");
+  await see("Pós-óbito");
+  await see("Calculadora");
+
+  // Verificação mobile 375x812 (sem overflow horizontal)
+  await command("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+  for (const mobilePath of [
+    "/acs/busca-ativa",
+    `/vinculos?${primary}&competencia=2025-10`,
+    "/qualidade",
+    `/indicadores-aps/resumo-financeiro?${c27Esf}&competencia=2026-08`,
+  ]) {
+    await open(mobilePath);
+    await until(`Mobile sem carregamento pendente em ${mobilePath}`, () => evaluate("Boolean(document.querySelector('main'))"));
+    const noOverflow = await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2");
+    assert.equal(noOverflow, true, `Overflow horizontal detectado em mobile 375px na rota ${mobilePath}`);
+  }
+  await command("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await open(`/relatorios/producao?${c27Esf}&competencia=2026-08`);
+  console.log("PASS Chromium: rotas Fases 2-6 desktop + mobile (375x812 sem overflow)");
 
   await see("Superadmin");
   await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.includes('Superadmin')).focus()");

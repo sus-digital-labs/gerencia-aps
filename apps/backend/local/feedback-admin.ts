@@ -85,7 +85,7 @@ export async function loadFeedbackAlerts(hasSiapsComplements: boolean) {
                 AND v.co_dim_tempo > to_char(c.dt_obito::date, 'YYYYMMDD')::int
                 AND v.co_dim_tempo <= to_char(current_date, 'YYYYMMDD')::int)
           )) AS "postDeath"
-    `, [], { timeoutMs: 8_000 }).then(rows => rows[0] ?? { noTeam: 0, invalidTeam: 0, postDeath: 0 }),
+    `, [], { timeoutMs: 10_000 }).then(rows => rows[0] ?? { noTeam: 0, invalidTeam: 0, postDeath: 0 }),
   ]);
 
   const alerts: OperationalAlert[] = [];

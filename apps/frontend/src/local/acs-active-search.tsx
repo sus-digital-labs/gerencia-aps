@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { shiftApsCompetence } from "@shared/aps-competence";
 import {
   ACTIVE_SEARCH_ACTION_LABELS,
   type ActiveSearchActionKind,
@@ -66,13 +67,14 @@ export function AcsActiveSearchWorkspace({ directory }: { directory: Directory }
   const queryClient = useQueryClient();
   const exportScopeId = useId();
   const primaryTeams = directory.teams.filter(team => team.typeCode === "70" || team.typeCode === "76");
-  const initialTeam = primaryTeams.find(team => team.cnes === directory.defaultCnes) ?? primaryTeams[0];
+  const initialTeam = primaryTeams[0];
+  const prevClosedMonth = shiftApsCompetence(directory.today.slice(0, 7), -1);
+  const maxClosedMonth = [directory.maxMonth, prevClosedMonth].sort()[0] ?? directory.defaultMonth;
 
   const [teamKey, setTeamKey] = useState(initialTeam ? `${initialTeam.cnes}:${initialTeam.ine}` : "");
   const [month, setMonth] = useState(() => {
-    const today = directory.today.slice(0, 7);
-    const closed = directory.months.filter(m => m < today);
-    return closed[closed.length - 1] ?? directory.defaultMonth;
+    const candidate = [directory.defaultMonth, maxClosedMonth].sort()[0] ?? maxClosedMonth;
+    return candidate < directory.minMonth ? directory.minMonth : candidate;
   });
   const [actionKind, setActionKind] = useState<ActiveSearchActionKind | "all">("all");
   const [source, setSource] = useState<ActiveSearchOriginKind | "all">("all");
@@ -85,7 +87,6 @@ export function AcsActiveSearchWorkspace({ directory }: { directory: Directory }
   const [page, setPage] = useState(1);
 
   const selectedTeam = primaryTeams.find(t => `${t.cnes}:${t.ine}` === teamKey) ?? primaryTeams[0];
-  const closedMonths = directory.months.filter(m => m < directory.today.slice(0, 7));
 
   const queryParams = selectedTeam ? new URLSearchParams({
     cnes: selectedTeam.cnes,
@@ -218,7 +219,7 @@ export function AcsActiveSearchWorkspace({ directory }: { directory: Directory }
               </select>
             </label>
             <div className="w-40">
-              <CompetenceSelect value={month} months={closedMonths.length ? closedMonths : directory.months} onChange={v => { setMonth(v); setPage(1); }} />
+              <CompetenceSelect value={month} min={directory.minMonth} max={maxClosedMonth} onChange={v => { setMonth(v); setPage(1); }} />
             </div>
             <label className="w-full space-y-1 text-xs font-semibold text-muted-foreground sm:w-48">
               Ação recomendada
@@ -523,7 +524,7 @@ export function PecAcsActiveSearchPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <ModuleHeader title="Busca Ativa Unificada ACS" icon={Users} back={{ to: "/acs", label: "Voltar à Gestão ACS" }} />
+      <ModuleHeader title="Busca Ativa Unificada ACS" icon={Users} breadcrumb={{ to: "/acs", label: "Gestão ACS" }} />
       <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-5 sm:px-6 md:py-6 lg:px-8">
         {directory.isPending && <SectionSkeleton />}
         {directory.error && <ErrorBlock title="Não foi possível carregar unidades e equipes do PEC" error={directory.error} onRetry={() => void directory.refetch()} />}

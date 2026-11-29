@@ -178,13 +178,13 @@ function QualityRows({
               {(kind === "deaths" || kind === "post-death") && <TableCell>{shortDate(row.deathDate)}</TableCell>}
               {kind === "post-death" && (
                 <TableCell className="whitespace-nowrap">
-                  <Badge variant="danger">{shortDate(row.lastEventDate)} · {row.eventType}</Badge>
+                  <Badge variant="danger">{shortDate(row.lastEventDate ?? null)} · {row.eventType}</Badge>
                 </TableCell>
               )}
               {kind === "last-attendance" && (
                 <TableCell className="whitespace-nowrap tabular-nums">
                   {row.lastAttendanceDate
-                    ? `${shortDate(row.lastAttendanceDate)} (${row.daysSinceAttendance}d)`
+                    ? `${shortDate(row.lastAttendanceDate ?? null)} (${row.daysSinceAttendance}d)`
                     : "Sem atendimento registrado"}
                 </TableCell>
               )}

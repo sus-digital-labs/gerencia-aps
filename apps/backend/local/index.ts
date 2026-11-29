@@ -557,7 +557,7 @@ app.get("/api/local/feedback-admin/external-systems", api(async req => {
   if (user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
   return loadExternalSystemsInventory();
 }));
-app.get("/api/local/branding", api(() => getBrandingMeta()));
+app.get("/api/local/branding", api(async () => getBrandingMeta()));
 app.get("/api/local/branding/image", (req, res) => {
   const asset = readBrandingImage();
   if (!asset) { res.status(404).end(); return; }
@@ -565,7 +565,7 @@ app.get("/api/local/branding/image", (req, res) => {
   res.setHeader("Cache-Control", "private, max-age=300");
   res.type(asset.mimeType).send(asset.buffer);
 });
-app.post("/api/local/branding", express.raw({ type: "*/*", limit: "1100kb" }), api(req => {
+app.post("/api/local/branding", express.raw({ type: "*/*", limit: "1100kb" }), api(async req => {
   const user = principal(req)!;
   if (user.role !== "admin" || !sameOrigin(req)) throw new TRPCError({ code: "FORBIDDEN" });
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -574,7 +574,7 @@ app.post("/api/local/branding", express.raw({ type: "*/*", limit: "1100kb" }), a
   const municipalityName = typeof req.query.municipalityName === "string" ? req.query.municipalityName : null;
   return saveBrandingCrest({ buffer: req.body, municipalityName });
 }));
-app.delete("/api/local/branding", api(req => {
+app.delete("/api/local/branding", api(async req => {
   const user = principal(req)!;
   if (user.role !== "admin" || !sameOrigin(req)) throw new TRPCError({ code: "FORBIDDEN" });
   return deleteBrandingCrest();

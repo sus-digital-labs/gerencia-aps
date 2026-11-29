@@ -9,7 +9,8 @@ import {
   type ActiveSearchActionKind, type ActiveSearchReason,
 } from "@shared/acs-active-search";
 import { CARE_LINE_CODES, CARE_LINE_SHORT_LABELS, type CareLineCode } from "@shared/territorial-classification";
-import { authorizeResourceScope, type LocalPrincipal } from "./access";
+import { authorizeResourceScope } from "./access";
+import type { LocalPrincipal } from "./users";
 import { loadTeamCareClassification } from "./analytics/pec-care-classification";
 import { territorialCtes } from "./analytics/pec-cvat-sql";
 import { competenceEnd } from "./analytics/pec-quality-source";

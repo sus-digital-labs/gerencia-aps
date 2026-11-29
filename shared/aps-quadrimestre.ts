@@ -49,7 +49,7 @@ export function quadrimestreForMonth(month: string): ApsQuadrimestreInfo | null 
 export type QuadrimestreMonthEntry = {
   referenceMonth: string;
   status: string;
-  unit?: "percent" | "factor" | "score";
+  unit?: "percent" | "factor" | "score" | "per_person";
   numerator?: number;
   denominator?: number;
   value?: number;
@@ -65,7 +65,7 @@ export type QuadrimestreAggregationResult = {
   | {
     status: "READY";
     value: number;
-    unit: "percent" | "factor" | "score";
+    unit: "percent" | "factor" | "score" | "per_person";
     numerator: number;
     denominator: number;
     concept?: string | null;

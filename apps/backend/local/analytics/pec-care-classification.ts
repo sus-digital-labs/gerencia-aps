@@ -55,7 +55,9 @@ async function fetchLineRows(
         person: String(row.person),
         numerator: row.numerator,
         denominator: row.denominator,
-        cohortStage: "cohortStage" in row ? row.cohortStage : undefined,
+        cohortStage: "cohortStage" in row
+          ? (row.cohortStage as "ongoing" | "completed" | "postpartum" | undefined)
+          : undefined,
         pendingPracticeIds,
       }];
     });
