@@ -56,8 +56,8 @@ export const feedbackViews: Record<FeedbackReadId,View> = {
   },
   condicoes: {
     path:"/vinculo-acompanhamento/condicoes-saude",back:"/feedback/vinculo-acompanhamento",title:"Condições Saúde",
-    columns:[...person,col("area","MA"),col("condicao","Condições de saúde")],filters:["area","condition"],search:"Nome do cidadão",
-    note:"Condições autorreferidas na ficha de cadastro individual vigente da equipe. Campo ausente não confirma ausência da condição.",
+    columns:[...person,col("area","MA"),col("ci_status","Situação do CI"),col("condicao","Condições de saúde")],filters:["area","condition"],search:"Nome do cidadão",
+    note:"Condições autorreferidas na ficha de cadastro individual vigente da equipe. Separa explicitamente cidadãos sem Cadastro Individual (condição indeterminada) de cadastros sem condição marcada.",
   },
   "cadastro-individual": {
     path:"/vinculo-acompanhamento/cadastro-individual",back:"/feedback/vinculo-acompanhamento",title:"Cadastro individual",

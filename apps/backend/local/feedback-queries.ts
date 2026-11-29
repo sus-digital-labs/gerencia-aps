@@ -13,7 +13,7 @@ export const feedbackQuerySchema = pecTeamScopeSchema.extend({
   worker:search,service:search,vaccine:search,area:z.string().regex(/^(?:\d{2}|unknown)$/).optional(),
   audience:z.enum(["all","children","older"]).default("all"),
   attendance:z.string().regex(/^[1-9]\d{0,17}$/).optional(),
-  condition:z.enum(["all","gestante","hipertensao","diabetes","asma","acamado","domiciliado"]).default("all"),
+  condition:z.enum(["all","gestante","hipertensao","diabetes","asma","acamado","domiciliado","no_condition_marked","ci_missing"]).default("all"),
   sort:z.string().regex(/^[a-z][a-z0-9_]{0,20}$/).optional(), descending:z.boolean().default(false),
   page:z.number().int().min(1).max(500).default(1),
   minAge:z.number().int().min(0).max(130).optional(), maxAge:z.number().int().min(0).max(130).optional(),
@@ -202,19 +202,41 @@ const queries: Record<FeedbackReadId,string> = {
 
   condicoes:`${params},${currentCohort}, raw AS (
     SELECT p.citizen::text AS id,${personFields},p.area,
-      nullif(concat_ws(', ',
-        CASE WHEN ci.st_gestante=1 THEN 'Gestação' END,
-        CASE WHEN ci.st_hipertensao_arterial=1 THEN 'Hipertensão arterial' END,
-        CASE WHEN ci.st_diabete=1 THEN 'Diabetes' END,
-        CASE WHEN ci.st_doenca_respira_asma=1 THEN 'Asma' END,
-        CASE WHEN ci.st_acamado=1 THEN 'Pessoa acamada' END,
-        CASE WHEN ci.st_domiciliado=1 THEN 'Pessoa domiciliada' END), '') AS condicao,
-      'CI de '||${pecDay("ci.day")} AS detail
+      CASE
+        WHEN ci.day IS NULL THEN 'Sem Cadastro Individual (condição indeterminada)'
+        ELSE coalesce(
+          nullif(concat_ws(', ',
+            CASE WHEN ci.st_gestante=1 THEN 'Gestação' END,
+            CASE WHEN ci.st_hipertensao_arterial=1 THEN 'Hipertensão arterial' END,
+            CASE WHEN ci.st_diabete=1 THEN 'Diabetes' END,
+            CASE WHEN ci.st_doenca_respira_asma=1 THEN 'Asma' END,
+            CASE WHEN ci.st_acamado=1 THEN 'Pessoa acamada' END,
+            CASE WHEN ci.st_domiciliado=1 THEN 'Pessoa domiciliada' END), ''),
+          'CI presente · nenhuma condição marcada'
+        )
+      END AS condicao,
+      CASE
+        WHEN ci.day IS NULL THEN 'CI ausente na base local'
+        WHEN coalesce(ci.st_gestante,0)=1 OR coalesce(ci.st_hipertensao_arterial,0)=1
+          OR coalesce(ci.st_diabete,0)=1 OR coalesce(ci.st_doenca_respira_asma,0)=1
+          OR coalesce(ci.st_acamado,0)=1 OR coalesce(ci.st_domiciliado,0)=1 THEN 'Com condição marcada'
+        ELSE 'CI sem condição marcada'
+      END AS ci_status,
+      CASE WHEN ci.day IS NOT NULL THEN 'CI de '||${pecDay("ci.day")} ELSE 'Sem Cadastro Individual válido até a competência' END AS detail
     FROM params x JOIN population p ON true ${ciLookup(ciFields)}
-    WHERE ${nameSearch("p.name")} AND ${fieldArea("p.area")} AND ci.day IS NOT NULL
-      AND CASE x.condition WHEN 'gestante' THEN ci.st_gestante=1 WHEN 'hipertensao' THEN ci.st_hipertensao_arterial=1
-        WHEN 'diabetes' THEN ci.st_diabete=1 WHEN 'asma' THEN ci.st_doenca_respira_asma=1
-        WHEN 'acamado' THEN ci.st_acamado=1 WHEN 'domiciliado' THEN ci.st_domiciliado=1
+    WHERE ${nameSearch("p.name")} AND ${fieldArea("p.area")}
+      AND CASE x.condition
+        WHEN 'gestante' THEN ci.st_gestante=1
+        WHEN 'hipertensao' THEN ci.st_hipertensao_arterial=1
+        WHEN 'diabetes' THEN ci.st_diabete=1
+        WHEN 'asma' THEN ci.st_doenca_respira_asma=1
+        WHEN 'acamado' THEN ci.st_acamado=1
+        WHEN 'domiciliado' THEN ci.st_domiciliado=1
+        WHEN 'ci_missing' THEN ci.day IS NULL
+        WHEN 'no_condition_marked' THEN ci.day IS NOT NULL
+          AND coalesce(ci.st_gestante,0)=0 AND coalesce(ci.st_hipertensao_arterial,0)=0
+          AND coalesce(ci.st_diabete,0)=0 AND coalesce(ci.st_doenca_respira_asma,0)=0
+          AND coalesce(ci.st_acamado,0)=0 AND coalesce(ci.st_domiciliado,0)=0
         ELSE true END
   )`,
 

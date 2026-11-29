@@ -22,8 +22,9 @@ function endOfMonth(month: string) {
 }
 const dates = (month:string) => ({start:month+"-01",end:[endOfMonth(month),today()].sort()[0]});
 const conditions = {
-  all:"Todas",gestante:"Gestação",hipertensao:"Hipertensão arterial",diabetes:"Diabetes",
+  all:"Todas (inclui sem CI)",gestante:"Gestação",hipertensao:"Hipertensão arterial",diabetes:"Diabetes",
   asma:"Asma",acamado:"Pessoa acamada",domiciliado:"Pessoa domiciliada",
+  no_condition_marked:"CI presente sem condição marcada",ci_missing:"Sem Cadastro Individual (indeterminado)",
 };
 function display(cell: FeedbackCell | undefined) {
   if (typeof cell==="number") return formatPecNumber.format(cell);
