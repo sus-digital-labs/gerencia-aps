@@ -1,0 +1,35 @@
+# Entrega local Saúde Brasil 360
+
+Gestores de APS e operadores autorizados devem conseguir consultar a situação de suas equipes na cópia local do e-SUS PEC. O superadmin acessa todas as unidades. Profissionais cadastrados no perfil local consultam a unidade vinculada à sessão. O alvo adotado é o serviço Docker em loopback no ANTON-254, conforme o perfil existente em `docker/`. A forma de integração pública continua regida pela [ADR-001](../adr/ADR-001-PUBLIC-REPOSITORY-SCOPE.md).
+
+## Trilhas e aceite
+
+| ID | Resultado e requisitos | Dependências | Estado | Aceite e evidência necessária | Próxima ação e bloqueio |
+| --- | --- | --- | --- | --- | --- |
+| SAW-01 | Operador inicia o painel, entra, navega e encerra a sessão. | Docker, identidade local, cópia PEC e conta de banco restrita. | VALIDADO | Login válido/inválido, redirecionamento, cookie restrito, logout, barreira da API e prontidão dependente da origem. | O perfil de 26/11 está saudável e a conta efetiva carece de `CREATE` no banco e de DML nas tabelas públicas. A aplicação consulta em transações somente leitura. |
+| SAW-02 | Gestor consulta equipes ativas e os 21 códigos de [Qualidade APS e CVAT](../13-saude-brasil-360/README.md#escopo-do-produto), com filtros por CNES, INE e competência, detalhe e série. | SAW-01, schema do PEC, metodologia e complementos autorizados de CVAT5/6. | BLOQUEADO | Provar os 21 códigos por equipe aplicável no fluxo navegador → API → fonte, distinguir zero de ausência, evidência parcial, bloqueio e falha, e conciliar valores e séries com casos de referência. | C1–C7, B1–B6, M1–M2 e CVAT1–CVAT4 validados no perfil local; seguem pendentes os complementos autorizados de CVAT5/6 em agosto de 2026 ([handoff](HANDOFF.md#próximas-ações)). |
+| SAW-03 | Operador consulta o cadastro atual paginado e as contribuições nos [códigos nominais anunciados pelo produto](../../shared/aps-indicators.ts). | SAW-01, recorte válido de SAW-02, vínculos e cobertura temporal. | VALIDADO | Cadastro paginado, troca de equipe, lista vazia, competência fechada, recorte compatível e conciliação dos códigos nominais com o agregado. | C2–C7 reconciliados em 2026-08 na réplica (`2402750/0000181498`) e validados com PG 9.6 sintético no artefato `ce642e261347c10327aa`. [Evidência](VALIDATION.md#fechamento-integrado-m1m5-e-ativação-final-em-29112026) |
+| SAW-04 | Revisão integrada, operável e retomável no ambiente acordado. | SAW-01 a SAW-03. | BLOQUEADO | Todos os critérios, testes, build, revisão de segredos e gates de release pertinentes aprovados na mesma revisão. | Gates integrados, Impeccable (`0`), Gitleaks (`0` reais), reconciliação C2–C7 e instalação `ce642e261347c10327aa` aprovados na `main`; publicação pública (`git push`) bloqueada pelo incidente aberto de credenciais históricas e aprovação pendente. |
+| SAW-05 | Profissional solicita conta por CPF, recebe os perfis e unidades do PEC após ativação e consulta indicadores gerais com listas nominais limitadas ao escopo autorizado. | Fonte de profissionais, usuários, lotações e recursos da cópia PEC. | VALIDADO | Validar CPF, vínculo ativo, resposta pública sem dados pessoais, confirmação de identidade, múltiplas lotações, restrição nominal no servidor e revogação em sessão existente. | Artefato instalado exercitado com identidades sintéticas e leitura real da cópia confirmada. Autorização de SELECT e catálogo local registrados. [Evidência](VALIDATION.md#autorização-ampla-e-instalação-em-26112026) |
+| SAW-10 | Deda orienta o uso do app, mantém conversa pessoal, recebe relatos, agenda relatórios e atividades; o Suporte seleciona componentes para comentário ou edição visual proposta. | Sessão local, permissões do PEC, modelo local e estado privado da instalação. | EM_EXECUÇÃO | Exercitar em instância descartável, com duas identidades sintéticas e gestor: orientação por tela, isolamento, relato e triagem, seleção, prévia e desfazer, repetição, revogação e download de CSV. Conferir paridade com o Deda plugável e LegalOS. | Fronteira externa restrita por allowlist canônica, escopo `ine` validado em `deda-insights.ts`, e prova autenticada ao vivo no artefato `ce642e261347c10327aa` (`"Como exporto o relatório de produção?"` `pec` + `"Como baixar um CSV?"` `Deda Saúde 1.0`). Recorrência multi-dia, voz, script plugável e aceite humano seguem pendentes. [Checkpoint](VALIDATION.md#fechamento-integrado-m1m5-e-ativação-final-em-29112026) |
+
+`PLANEJADO` aguarda início. `EM_EXECUÇÃO` tem trabalho em curso. `IMPLEMENTADO` tem código e carece de evidência. `VALIDADO` tem evidências de aceite. `CONCLUÍDO` exige integração e continuidade atualizada. `BLOQUEADO` exige dependência, evidência e ação de desbloqueio. Reabra uma trilha concluída apenas por regressão demonstrada, requisito pendente ou mudança aprovada.
+
+## Decisões e encerramento
+
+- O README do perfil local, os contratos vigentes no código e o catálogo de 21 métricas definem a entrega. A escolha do perfil local decorre do launcher e serviço observados nesta raiz. Os relatórios históricos do SUS APS 360 e do cliente público orientam requisitos e elegibilidade, com evidência vinculada à revisão original.
+- O PEC é origem somente leitura para a aplicação. A sessão do operador é local. O cadastro atual e a contribuição histórica são recortes distintos. CVAT5/6 dependem das [fontes complementares](../13-saude-brasil-360/complementos-cvat-local.md). C1 exige evidência do vínculo fato–dimensão e do identificador semântico.
+- Feche a versão após aceite de todas as trilhas, restauração ou remoção de recursos temporários do trabalho e atualização de [HANDOFF](HANDOFF.md) e [VALIDATION](VALIDATION.md). Registre a publicação como pendente quando houver falta de autorização ou de destino compatível.
+
+## Backlog futuro
+
+Autenticação federada, segregação municipal, exportações nominais, escrita/LEDI, APK e operação distribuída. O pedido de 26/11 incorporou contas locais de profissionais vinculados à unidade e a lista expansível de visitas. Os limites e evidências estão em [VALIDATION](VALIDATION.md#lista-expansível-de-visitas-em-26112026).
+
+## Paridade do Feedback
+
+| Trilha | Estado | Aceite |
+| --- | --- | --- |
+| SAW-06 Navegação Feedback | VALIDADO no perfil local | Grade interna com 21 módulos em ordem observada e correspondência com o menu lateral. Jornada local e responsividade conferidas em Chromium. |
+| SAW-07 Visitas domiciliares | VALIDADO no recorte local | Cidadãos, Famílias e Desempenho pelo caminho navegador → API local → PEC. Eventos, permissões, filtros, recência, mapa e exportação sintética exercitados no gate. |
+| SAW-08 Acompanhamento | EM EXECUÇÃO | Lista, detalhe e percentual local com critério explícito. Escore por cadastro/parâmetro com dependências declaradas por competência. |
+| SAW-09 Paridade integral dos módulos | EM EXECUÇÃO | A matriz registra 27 destinos próprios entre as 46 subpáginas e seis consultas adicionais dos cartões da entrada. Divergência Dados Indicadores já tem tela e exportação próprias. A conciliação com a publicação oficial depende dos agregados eSB. [Matriz de execução](FEEDBACK-46.md) |
