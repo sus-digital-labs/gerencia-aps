@@ -1,0 +1,1775 @@
+/* Deda Saúde 1.0: doca, modos Correções e Suporte e barra de estilos, direto nos tokens do Saúde Brasil 360 (index.css, claro ou escuro). */
+/* Tokens próprios da Deda, todos derivados de index.css:
+   --deda-accent-ink: azul institucional como texto, foco e indicador; no tema escuro, o mesmo azul misturado ao branco (≈#8095FF,
+   ≈5,3:1 sobre a superfície noturna). #183EFF continua nos preenchimentos com texto branco.
+   --deda-err-ink: vermelho de texto (--destructive-text, já claro no tema escuro). --deda-layer: sombra Camada do DESIGN.
+   --deda-emblem-core: fundo branco do emblema; o símbolo oficial é preto sobre branco (DESIGN, Deda) nos dois temas. */
+.deda-panel-dock,
+.deda-corner,
+.deda-inspector,
+.deda-root {
+  --deda-accent-ink: var(--primary);
+  --deda-err-ink: var(--destructive-text);
+  --deda-layer: 0 10px 30px rgba(15, 23, 42, 0.12);
+  --deda-float: 0 6px 18px rgba(15, 23, 42, 0.16);
+  --deda-emblem-core: #ffffff;
+  --deda-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --deda-sb360-conic: conic-gradient(
+    var(--sb360-green) 0 25%,
+    var(--sb360-blue) 0 50%,
+    var(--sb360-yellow) 0 75%,
+    var(--sb360-red) 0
+  );
+  font-family: var(--sb360-font);
+}
+.dark :is(.deda-panel-dock, .deda-corner, .deda-inspector, .deda-root) {
+  --deda-accent-ink: color-mix(in srgb, var(--primary) 55%, white);
+  --deda-layer: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --deda-float: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+/* Doca: painel preso à borda direita; num modo, borda inteira de 1 px no azul (a barra Azul Profundo já sinaliza o modo). */
+.deda-panel-dock {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  max-width: 92vw;
+  border-left: 1px solid var(--input);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  container: deda/inline-size;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition:
+    transform 420ms var(--deda-ease),
+    visibility 0s linear 420ms;
+}
+.deda-panel-dock.is-open {
+  transform: none;
+  visibility: visible;
+  transition:
+    transform 420ms var(--deda-ease),
+    visibility 0s;
+}
+.deda-panel-dock.is-correcting {
+  border: 1px solid var(--primary);
+}
+html.deda-dragging .deda-panel-dock {
+  transition: none;
+}
+.deda-panel-dock button {
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.deda-panel-dock button:disabled,
+.deda-panel-dock [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.deda-panel-dock :focus-visible {
+  outline: 2px solid var(--deda-accent-ink);
+  outline-offset: 2px;
+}
+.deda-panel-dock input,
+.deda-panel-dock select,
+.deda-panel-dock textarea {
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 8px;
+}
+.deda-panel-dock ::selection {
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.deda-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+/* Alça de largura: 12 px de alcance, linha de 2 px, sem rolar a página no toque; setas também redimensionam. */
+.deda-handle {
+  position: absolute;
+  inset: 0 auto 0 -6px;
+  width: 12px;
+  z-index: 10;
+  cursor: col-resize;
+  touch-action: none;
+}
+.deda-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 5px;
+  width: 2px;
+  background: transparent;
+  transition: background 150ms;
+}
+.deda-handle:hover::after,
+.deda-handle:focus-visible::after,
+html.deda-dragging .deda-handle::after {
+  background: var(--deda-accent-ink);
+}
+.deda-panel-dock .deda-handle:focus-visible {
+  outline: 2px solid var(--deda-accent-ink);
+  outline-offset: -2px;
+}
+.deda-edge {
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms;
+}
+.is-open .deda-edge {
+  opacity: 1;
+  pointer-events: auto;
+}
+.deda-edge button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--input) !important;
+  background: var(--card) !important;
+  color: var(--muted-foreground) !important;
+}
+
+/* Cabeçalho: emblema, "Deda" no degrau de título, versão discreta e a tela atual em caixa normal. */
+.deda-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.deda-head-text {
+  min-width: 0;
+  flex: 1;
+}
+.deda-head-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.deda-head-name strong {
+  color: var(--foreground);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.deda-head-name span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.deda-seeing {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.deda-seeing summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 8px;
+}
+.deda-seeing summary::-webkit-details-marker {
+  display: none;
+}
+.deda-seeing summary > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.deda-seeing summary svg {
+  flex-shrink: 0;
+  transition: transform 200ms var(--deda-ease);
+}
+.deda-seeing[open] summary svg {
+  transform: rotate(180deg);
+}
+.deda-seeing summary:hover {
+  color: var(--foreground);
+}
+.deda-seeing p {
+  margin: 4px 0 0;
+  max-height: 7.5em;
+  overflow: auto;
+  color: var(--muted-foreground);
+}
+.deda-seeing.is-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--deda-err-ink);
+}
+.deda-panel-dock .deda-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: var(--deda-accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.deda-ctl {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  color: var(--muted-foreground);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.deda-ctl:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--muted) !important;
+}
+.deda-ctl.deda-ctl-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+@container deda (max-width:440px) {
+  .deda-ctl-label {
+    display: none;
+  }
+  .deda-ctl.deda-ctl-text {
+    padding: 0 8px;
+  }
+}
+
+.deda-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+.deda-tabs button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 4px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-bottom: 2px solid transparent !important;
+}
+.deda-tabs button:hover {
+  color: var(--foreground);
+}
+.deda-tabs button.is-on {
+  color: var(--foreground);
+  border-bottom-color: var(--deda-accent-ink) !important;
+}
+
+/* Linha de modos e relatos, separada das perguntas prontas: modos são pílulas que alternam (aria-pressed); relatos abrem gavetas. */
+.deda-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.deda-modes-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+.deda-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--border) !important;
+  border-radius: 999px;
+  background: var(--accent) !important;
+  color: var(--accent-foreground) !important;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.deda-pill.is-on {
+  border-color: var(--primary) !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+.deda-pill span {
+  font-weight: 700;
+}
+.deda-pill.is-drawer {
+  border-color: var(--input) !important;
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+}
+.deda-pill.is-drawer svg {
+  transition: transform 200ms var(--deda-ease);
+}
+.deda-pill.is-drawer[aria-expanded="true"] {
+  background: var(--muted) !important;
+}
+.deda-pill.is-drawer[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.deda-band {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+/* Rótulo do DESIGN: 0,75 rem, 600, caixa alta com espaçamento leve; o texto no código fica em caixa normal para o leitor de tela. */
+.deda-band-label {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.deda-band-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.deda-qa {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--input) !important;
+  border-radius: 10px;
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+.deda-qa:hover:not(:disabled) {
+  background: var(--muted) !important;
+}
+/* Sugestões: dentro da conversa, depois da última resposta; recolhem a uma linha depois de uma pergunta. */
+.deda-turns > .deda-suggest {
+  margin-top: 12px;
+}
+.deda-panel-dock .deda-suggest-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+}
+.deda-panel-dock .deda-suggest-toggle:hover {
+  color: var(--foreground);
+}
+.deda-suggest-toggle svg {
+  transition: transform 200ms var(--deda-ease);
+}
+.deda-suggest-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.deda-suggest .deda-band-row {
+  margin-top: 6px;
+}
+.deda-drawer {
+  max-height: 38%;
+  overflow: auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.deda-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deda-history li + li {
+  margin-top: 6px;
+}
+.deda-panel-dock .deda-history-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+  text-align: left;
+}
+.deda-panel-dock .deda-history-item:hover {
+  background: var(--muted);
+}
+.deda-panel-dock .deda-history-item[aria-current="true"] {
+  border-color: var(--deda-accent-ink);
+}
+.deda-history-item span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+}
+.deda-history-item small {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.deda-limit {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.deda-limit summary {
+  cursor: pointer;
+  list-style: none;
+}
+.deda-limit summary::-webkit-details-marker {
+  display: none;
+}
+.deda-limit summary span {
+  color: var(--deda-accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.deda-limit[open] summary span {
+  display: none;
+}
+.deda-limit p {
+  margin: 4px 0 0;
+}
+.deda-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+}
+.deda-turns > * + * {
+  margin-top: 8px;
+}
+.deda-empty {
+  padding-top: 24px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.deda-empty-small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  margin: 4px 0;
+}
+.deda-dim {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  margin: 0;
+}
+.deda-mode-help {
+  font-size: 0.875rem;
+}
+.deda-skeleton {
+  margin-top: 8px;
+}
+.deda-turn-user {
+  text-align: right;
+}
+.deda-turn-user > span {
+  display: inline-block;
+  max-width: 88%;
+  text-align: left;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Pergunta não enviada: mesma bolha em superfície muda com borda vermelha, a palavra "Não enviada" e as duas saídas. */
+.deda-turn-user.is-failed > span {
+  border: 1px solid var(--deda-err-ink);
+  background: var(--muted);
+  color: var(--foreground);
+}
+.deda-turn-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.deda-failed-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  color: var(--deda-err-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.deda-turn-reply > span {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-inline-size: min(92%, 75ch);
+}
+.deda-meta {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.deda-thinking > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deda-panel-dock .deda-thinking button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.deda-synth {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+}
+.deda-synth-sq {
+  width: 6px;
+  height: 6px;
+  background: var(--foreground);
+  animation: deda-blink 1s steps(1) infinite;
+}
+.deda-synth-text {
+  color: var(--muted-foreground);
+  animation: deda-pulse 1.6s ease-in-out infinite;
+}
+@keyframes deda-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes deda-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.deda-confirm {
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+.deda-err {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--deda-err-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.deda-err svg {
+  flex-shrink: 0;
+}
+.deda-tab-error {
+  padding: 0 16px 12px;
+}
+.deda-foot {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  container-type: inline-size;
+}
+.deda-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.deda-kind select {
+  min-height: 36px;
+  padding: 4px 8px;
+}
+.deda-composer {
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  padding: 10px 12px 8px;
+  background: var(--background);
+}
+.deda-composer:focus-within {
+  border-color: var(--deda-accent-ink);
+}
+.deda-composer textarea {
+  width: 100%;
+  resize: none;
+  overflow-y: auto;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--foreground);
+  outline: none;
+}
+.deda-composer textarea::placeholder {
+  color: var(--muted-foreground);
+}
+.deda-composer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.deda-composer-row .deda-ctl {
+  border-radius: 999px;
+  padding: 0;
+}
+.deda-hint-keys {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+}
+.deda-panel-dock .deda-send {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  margin-left: auto;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.deda-panel-dock .deda-send:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+/* Doca estreita: a dica vai para a própria linha. */
+@container (max-width:560px) {
+  .deda-hint-keys {
+    flex-basis: 100%;
+    order: -1;
+  }
+}
+.deda-attach span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  padding: 2px 2px 2px 10px;
+  background: var(--muted);
+  font-size: 0.75rem;
+}
+.deda-attach button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+}
+.deda-attach button:hover {
+  background: var(--border) !important;
+}
+.deda-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--background);
+  margin-top: 8px;
+  font-size: 0.875rem;
+}
+.deda-card p {
+  margin: 0;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.deda-card small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.deda-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.deda-card-head strong {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.deda-card-head span {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.deda-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+/* Botões de contorno da doca (ações de cartão, decisões, remoções, tentar de novo): 36 px, como o botão outline do DESIGN. */
+.deda-panel-dock
+  :is(
+    .deda-card-actions a,
+    .deda-card-actions button,
+    .deda-decision button,
+    .deda-btn
+  ),
+.deda-pick-bar .deda-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.deda-panel-dock
+  :is(
+    .deda-card-actions a,
+    .deda-card-actions button,
+    .deda-decision button,
+    .deda-btn
+  ):hover:not(:disabled) {
+  background: var(--muted);
+}
+.deda-panel-dock :is(.deda-btn.is-armed, .deda-btn.is-danger) {
+  border-color: var(--deda-err-ink);
+  color: var(--deda-err-ink);
+}
+/* Desfecho usual de um relato ("Resolver"): botão primário; as outras decisões seguem em contorno. */
+.deda-panel-dock :is(.deda-decision button.is-primary, .deda-btn.is-primary) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.deda-panel-dock
+  :is(.deda-decision button.is-primary, .deda-btn.is-primary):hover:not(
+    :disabled
+  ) {
+  background: var(--primary-hover);
+}
+.deda-answer {
+  margin-top: 6px !important;
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--muted);
+}
+.deda-changes {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+.deda-changes small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.deda-decision {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+.deda-decision textarea {
+  width: 100%;
+  padding: 6px 10px;
+}
+.deda-decision div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.deda-decision-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.deda-tasks h3 {
+  margin: 20px 0 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.deda-form {
+  display: grid;
+  gap: 8px;
+  font-size: 0.75rem;
+}
+.deda-form label,
+.deda-month {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.deda-form input,
+.deda-form select {
+  min-height: 36px;
+  padding: 6px 10px;
+  min-width: 0;
+  font-weight: 400;
+}
+.deda-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.deda-month {
+  grid-column: 1/-1;
+}
+.deda-month > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(88px, auto);
+  gap: 8px;
+}
+.deda-form .deda-qa {
+  justify-self: start;
+}
+.deda-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.deda-note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.deda-note-meta .deda-btn {
+  margin-left: auto;
+}
+/* Confirmação de descarte dos componentes marcados. */
+.deda-discard {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--deda-err-ink);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--deda-err-ink) 6%, var(--card));
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+.deda-discard p {
+  margin: 0;
+}
+.deda-discard p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--deda-err-ink);
+}
+.deda-discard div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Botão do canto: 48 px, opaco, com o emblema (anel em quadrantes, igual ao do cabeçalho). Fica abaixo do fundo da gaveta (40) e
+   das camadas Radix (50); some quando um diálogo trava a rolagem. A página reserva o espaço dele embaixo, para nada ficar coberto. */
+.deda-corner {
+  position: fixed;
+  right: max(16px, calc(env(safe-area-inset-right) + 12px));
+  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px));
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--deda-float);
+  cursor: pointer;
+}
+.deda-corner.is-hidden,
+body[data-scroll-locked] .deda-corner {
+  display: none;
+}
+.deda-corner:hover {
+  background: var(--muted);
+}
+.deda-corner:focus-visible {
+  outline: 2px solid var(--deda-accent-ink);
+  outline-offset: 3px;
+}
+.deda-corner-label {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition:
+    max-width 300ms var(--deda-ease),
+    margin 300ms var(--deda-ease);
+}
+.deda-corner:hover .deda-corner-label,
+.deda-corner:focus-visible .deda-corner-label {
+  max-width: 120px;
+  margin: 0 8px;
+}
+:root:has(.deda-corner:not(.is-hidden)) #conteudo {
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+/* Abaixo de lg, se o cabeçalho do Layout tiver o botão da Deda ([data-deda-open]), o disco sai e a reserva também. */
+@media (max-width: 1023px) {
+  :root:has([data-deda-open]) .deda-corner {
+    display: none;
+  }
+  :root:root:has([data-deda-open]) #conteudo {
+    padding-bottom: 0;
+  }
+}
+.deda-emblem {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+.deda-emblem > * {
+  grid-area: 1/1;
+  border-radius: 999px;
+}
+.deda-emblem-core {
+  position: relative;
+  z-index: 3;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  display: grid;
+  place-items: center;
+  background: var(--deda-emblem-core);
+}
+.deda-emblem-ring {
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  background: var(--deda-sb360-conic);
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2.5px),
+    var(--deda-mask) calc(100% - 2px)
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2.5px),
+    var(--deda-mask) calc(100% - 2px)
+  );
+}
+.deda-emblem-sweep {
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in oklab, var(--deda-accent-ink) 35%, transparent) 34deg,
+    var(--deda-accent-ink) 82deg,
+    transparent 104deg
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 3px),
+    var(--deda-mask) calc(100% - 3px)
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 3px),
+    var(--deda-mask) calc(100% - 3px)
+  );
+  opacity: 0;
+}
+.deda-emblem-halo {
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--deda-accent-ink) 32%, transparent),
+    transparent 68%
+  );
+  opacity: 0;
+}
+.deda-panel-dock :is(input, select, textarea),
+.deda-note textarea,
+.deda-root :is(input, select) {
+  font-size: var(--deda-input-font-size, 1rem);
+}
+.deda-emblem.thinking .deda-emblem-sweep {
+  opacity: 1;
+  animation: deda-orbit 1.1s linear infinite;
+}
+.deda-emblem.thinking .deda-emblem-halo {
+  animation: deda-halo 1.9s ease-out infinite;
+}
+.deda-emblem.thinking .deda-emblem-core {
+  animation: deda-breathe 1.9s ease-in-out infinite;
+}
+@keyframes deda-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes deda-halo {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.62;
+  }
+  70%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+@keyframes deda-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+/* Barra do modo (Azul Profundo): enviar é o botão primário; fechar é contorno branco e pede confirmação com componentes marcados. */
+.deda-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 6px 8px;
+  border-radius: 10px 10px 0 0;
+  background: var(--sb360-surface-blue);
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.deda-edit-bar :focus-visible {
+  outline-color: var(--primary-foreground) !important;
+}
+.deda-edit-state {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.deda-edit-bar [data-part="deda-select"] {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--primary-foreground);
+}
+.deda-edit-bar [data-part="deda-select"]:hover,
+.deda-edit-bar [data-part="deda-select"].is-on {
+  background: var(--primary) !important;
+  color: var(--primary-foreground);
+}
+.deda-edit-ok,
+.deda-edit-ghost,
+.deda-edit-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.deda-edit-ok {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: 1px solid var(--primary-foreground) !important;
+}
+.deda-edit-ok:hover:not(:disabled) {
+  background: var(--primary-hover) !important;
+}
+.deda-edit-ghost {
+  color: var(--primary-foreground) !important;
+}
+.deda-edit-ghost:hover,
+.deda-edit-close:hover {
+  background: color-mix(
+    in srgb,
+    var(--primary-foreground) 14%,
+    transparent
+  ) !important;
+}
+.deda-edit-close {
+  color: var(--primary-foreground) !important;
+  border: 1px solid
+    color-mix(in srgb, var(--primary-foreground) 60%, transparent) !important;
+}
+.deda-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0 6px;
+}
+.deda-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 2px 2px 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.deda-chip.is-current {
+  border-color: var(--deda-accent-ink);
+}
+.deda-chip button {
+  color: var(--accent-foreground) !important;
+}
+.deda-chip-name {
+  min-height: 24px;
+  overflow: hidden;
+  max-width: 220px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.deda-chip .deda-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 8px;
+}
+.deda-chip .deda-chip-remove:hover {
+  background: color-mix(
+    in oklab,
+    var(--accent-foreground) 12%,
+    transparent
+  ) !important;
+}
+/* Folha do celular recolhida: só a faixa e esta barra, para a página receber o toque. */
+.deda-pick-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 16px;
+  background: var(--sb360-surface-blue);
+  color: var(--primary-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.deda-pick-bar span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Marcas e nota sobre a página: acima da doca e da folha do celular. */
+.deda-inspector {
+  font-family: var(--sb360-font);
+}
+.deda-mark {
+  position: fixed;
+  z-index: 71;
+  pointer-events: none;
+  border: 2px solid var(--deda-accent-ink);
+}
+.deda-mark.is-hover {
+  border-width: 1px;
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+.deda-mark:not(.is-hover):not(.is-current) {
+  opacity: 0.65;
+}
+.deda-mark > span {
+  position: absolute;
+  top: -20px;
+  left: -2px;
+  max-width: 240px;
+  overflow: hidden;
+  padding: 1px 6px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.deda-note {
+  position: fixed;
+  z-index: 72;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  box-shadow: var(--deda-layer);
+}
+.deda-note :focus-visible {
+  outline: 2px solid var(--deda-accent-ink);
+  outline-offset: 2px;
+}
+.deda-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--deda-accent-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.deda-note-head button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.deda-note-head button:hover {
+  background: var(--muted);
+}
+.deda-note textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  resize: none;
+}
+.deda-note-save {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.deda-note-save:hover {
+  background: var(--primary-hover);
+}
+
+/* Celular: a doca ocupa a tela; num modo vira folha embaixo (até 45% da altura) e rola por inteiro. */
+.deda-panel-dock[data-narrow] {
+  width: 100%;
+  max-width: 100vw;
+  border-left: 0;
+}
+.deda-panel-dock[data-narrow].is-correcting {
+  border: 0;
+}
+.deda-panel-dock[data-narrow] .deda-edge {
+  display: none;
+}
+.deda-panel-dock.is-sheet {
+  inset: auto 0 0 0;
+  max-height: 45dvh;
+  border: 0;
+  border-top: 1px solid var(--primary);
+  border-radius: 12px 12px 0 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--deda-layer);
+  transform: translateY(100%);
+}
+.deda-panel-dock.is-sheet.is-open {
+  transform: none;
+}
+.deda-panel-dock.is-sheet > *,
+.deda-panel-dock.is-sheet .deda-panel > * {
+  flex-shrink: 0;
+}
+.deda-panel-dock.is-sheet :is(.deda-panel, .deda-scroll) {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+}
+.deda-panel-dock.is-sheet .deda-drawer {
+  max-height: none;
+}
+.deda-panel-dock.is-picking > :not(.deda-pick-bar):not(.sb360-ribbon) {
+  display: none;
+}
+
+/* Barra de estilos do modo Correções: superfície flutuante (Camada), centrada na área da página que a doca deixa livre. */
+.deda-root {
+  font-family: var(--sb360-font);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--popover-foreground);
+  position: relative;
+  z-index: 73;
+}
+.deda-root * {
+  box-sizing: border-box;
+}
+.deda-root button,
+.deda-root input,
+.deda-root select,
+.deda-root textarea {
+  font: inherit;
+}
+.deda-root button {
+  cursor: pointer;
+}
+.deda-root button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.deda-root :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--deda-accent-ink);
+  outline-offset: 2px;
+}
+.deda-dock-bar {
+  position: fixed;
+  bottom: 24px;
+  left: calc((100vw - var(--deda-dock-w, 0px)) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - var(--deda-dock-w, 0px) - 20px);
+  z-index: 3;
+}
+.deda-toolbar {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover);
+  box-shadow: var(--deda-layer);
+  gap: 2px;
+}
+.deda-toolbar button {
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.deda-toolbar button:hover:not(:disabled) {
+  background: var(--muted);
+  color: var(--popover-foreground);
+}
+.deda-toolbar button.is-active,
+.deda-toolbar button[aria-expanded="true"] {
+  color: var(--deda-accent-ink);
+  background: color-mix(in oklab, var(--deda-accent-ink) 14%, var(--popover));
+}
+.deda-toolbar > i {
+  height: 20px;
+  width: 1px;
+  background: var(--border);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+.deda-tool-wrap {
+  position: relative;
+  display: flex;
+}
+.deda-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--deda-layer);
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  z-index: 4;
+}
+/* Paleta: as cores do Saúde Brasil 360 com o nome de cada token (nada de roda de cores ou RGB livre). */
+.deda-color-picker {
+  width: 280px;
+  padding: 16px;
+}
+.deda-color-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.deda-color-title small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.deda-swatch-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+}
+.deda-swatches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.deda-root .deda-swatch {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--popover-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+}
+.deda-root .deda-swatch span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deda-root .deda-swatch[aria-pressed="true"] {
+  border-color: var(--deda-accent-ink);
+  color: var(--deda-accent-ink);
+  background: color-mix(in oklab, var(--deda-accent-ink) 10%, var(--popover));
+}
+.deda-options label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.deda-root input:not([type="range"]),
+.deda-root select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  outline-offset: 1px;
+}
+.deda-options {
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.deda-options button {
+  justify-content: flex-start;
+  color: var(--popover-foreground);
+}
+.deda-options button[aria-pressed="true"] {
+  color: var(--deda-accent-ink);
+  background: color-mix(in oklab, var(--deda-accent-ink) 14%, var(--popover));
+}
+.deda-options strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.deda-options small {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+/* Escalas do DESIGN (tipo, peso, espaçamento, raio) em botões segmentados. */
+.deda-seg {
+  display: grid;
+  gap: 6px;
+}
+.deda-seg-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.deda-seg > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.deda-root .deda-seg button {
+  min-height: 32px;
+  min-width: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--popover-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  align-items: baseline;
+  justify-content: center;
+}
+.deda-root .deda-seg button small {
+  font-weight: 400;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.deda-root .deda-seg button[aria-pressed="true"] {
+  border-color: var(--deda-accent-ink);
+  color: var(--deda-accent-ink);
+  background: color-mix(in oklab, var(--deda-accent-ink) 14%, var(--popover));
+}
+.deda-text-color {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 20px;
+  border-bottom: 3px solid currentColor;
+}
+/* Celular e tablet estreito: a barra sobe para o topo (a folha da Deda fica embaixo) e os menus abrem logo abaixo dela. */
+@media (max-width: 767px) {
+  .deda-dock-bar {
+    top: 12px;
+    bottom: auto;
+    left: 12px;
+    right: 12px;
+    transform: none;
+    max-width: none;
+  }
+  .deda-toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    padding: 4px;
+  }
+  .deda-popover {
+    position: fixed;
+    left: 12px;
+    top: 120px;
+    bottom: auto;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 132px);
+  }
+  .deda-color-picker,
+  .deda-options {
+    width: auto;
+  }
+}
+
+/* Links montados pelo servidor numa resposta com dados do PEC. */
+.deda-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.deda-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  border: 1px solid color-mix(in oklab, var(--deda-accent-ink) 40%, transparent);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--deda-accent-ink);
+  background: color-mix(in oklab, var(--primary) 6%, var(--card));
+  text-decoration: none;
+}
+.deda-link:hover,
+.deda-link:focus-visible {
+  background: color-mix(in oklab, var(--primary) 12%, var(--card));
+}
+
+/* Toque: alvos de 44 px, campos de 16 px (o iOS não amplia a tela ao focar) e o nome "Deda" sempre visível no botão do canto. */
+@media (pointer: coarse) {
+  .deda-panel-dock :is(input, select, textarea),
+  .deda-note textarea,
+  .deda-root :is(input, select) {
+    font-size: var(--deda-input-font-size, 1rem);
+  }
+  .deda-hint-keys {
+    display: none;
+  }
+  .deda-corner-label {
+    max-width: none;
+    margin: 0 8px;
+  }
+  .deda-ctl,
+  .deda-panel-dock .deda-send,
+  .deda-qa,
+  .deda-pill,
+  .deda-tabs button,
+  .deda-edit-bar button,
+  .deda-panel-dock .deda-thinking button,
+  .deda-note-head button,
+  .deda-note-save,
+  .deda-chip button,
+  .deda-chip .deda-chip-remove,
+  .deda-attach button,
+  .deda-link,
+  .deda-toolbar button,
+  .deda-panel-dock
+    :is(
+      .deda-card-actions a,
+      .deda-card-actions button,
+      .deda-decision button,
+      .deda-btn,
+      .deda-suggest-toggle,
+      .deda-link-btn
+    ),
+  .deda-pick-bar .deda-btn,
+  .deda-root :is(.deda-swatch, .deda-seg button) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .deda-seeing summary {
+    min-height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deda-panel-dock,
+  .deda-corner-label,
+  .deda-handle::after,
+  .deda-synth-sq,
+  .deda-synth-text,
+  .deda-emblem *,
+  .deda-seeing summary svg,
+  .deda-pill.is-drawer svg,
+  .deda-suggest-toggle svg {
+    transition: none;
+    animation: none !important;
+  }
+}
