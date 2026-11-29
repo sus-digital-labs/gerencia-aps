@@ -659,7 +659,7 @@ Competência 2026-08, eSF `2402750/0000181498`, sessão de teste autorizada, sem
 | C7 (por prática) | A 393 · B 77 · C 576 · D 126 | 393 · 77 · 576 · 126 | Confere |
 
 Detalhes, unidades ponderadas e limites em
-[reconciliação C2–C7](13-saude-brasil-360/reconciliacao-c2-c7-2026-11-29.md).
+[reconciliação C2–C7](../13-saude-brasil-360/reconciliacao-c2-c7-2026-11-29.md).
 
 ### Clareza CVAT × C2–C7
 
