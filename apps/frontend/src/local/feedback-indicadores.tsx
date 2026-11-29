@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { Link } from "react-router-dom";
 import { APS_INDICATOR_GROUPS, INDICATOR_NAMES, type IndicatorCode } from "@shared/aps-indicators";
+import { summarizeQuadrimestreForIndicator } from "@shared/aps-quadrimestre";
 import GlobalFilters from "@/components/filters/GlobalFilters";
 import { formatCompetence } from "@/components/indicators/competence";
 import { IndicatorGrid } from "@/components/indicators/IndicatorGrid";
@@ -144,6 +145,7 @@ export function FeedbackQualityPage() {
   const [group,setGroup]=useState<Modality>("primary");
   const [preferred,setPreferred]=useState<IndicatorCode>("C1");
   const [tab,setTab]=useState("team");
+  const [periodMode,setPeriodMode]=useState<"month"|"quadrimestre">("month");
   const {user}=useAuth();
   const scope=usePecScope(true,modalities[group].typeCodes);
   const codes:readonly IndicatorCode[]=codesFor(group);
@@ -153,7 +155,7 @@ export function FeedbackQualityPage() {
   const result=metric?.history.find(row=>row.referenceMonth===scope.month);
   return <IndFrame title="Resultado Indicadores Qualidade" scope={scope} onRefresh={()=>void panel.refetch()} refreshing={panel.isFetching}
     subtitle="Apuração do Saúde Brasil 360 sobre o PEC local. Períodos sem evidência suficiente mantêm a situação informada pelo indicador.">
-    <Card className="shadow-none"><CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
+    <Card className="shadow-none"><CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
       <div className="min-w-0 space-y-1">
         <span id="feedback-quality-modality" className="text-xs font-semibold text-muted-foreground">Modalidade</span>
         <Select value={group} onValueChange={value=>{ if(isModality(value)) setGroup(value); }}>
@@ -170,6 +172,26 @@ export function FeedbackQualityPage() {
         </Select>
         <p id="feedback-quality-indicator-scope" className="text-xs text-muted-foreground">Vale para Por Indicador, Ranking e Boas Práticas.</p>
       </div>
+      <div className="min-w-0 space-y-1">
+        <span className="text-xs font-semibold text-muted-foreground">Período</span>
+        <div role="group" aria-label="Alternar entre Mês e Quadrimestre" className="grid h-9 grid-cols-2 rounded-md border bg-muted p-0.5 text-xs max-sm:h-11">
+          <button
+            type="button"
+            onClick={() => setPeriodMode("month")}
+            className={`rounded-sm font-medium transition-colors ${periodMode === "month" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Competência mensal
+          </button>
+          <button
+            type="button"
+            onClick={() => setPeriodMode("quadrimestre")}
+            className={`rounded-sm font-medium transition-colors ${periodMode === "quadrimestre" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Quadrimestre
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">Consolidado NT 08/2026 sem média simples de percentuais.</p>
+      </div>
     </CardContent></Card>
     {scope.team && panel.isPending && <TableSkeleton rows={4} columns={5} label="Consultando indicadores…" />}
     {panel.error && <PecErrorNotice error={panel.error} failedAt={panel.errorUpdatedAt} onRetry={()=>void panel.refetch()} retrying={panel.isFetching} />}
@@ -179,10 +201,40 @@ export function FeedbackQualityPage() {
         <TabsTrigger value="ranking" className="max-sm:min-h-11">Ranking</TabsTrigger><TabsTrigger value="actions" className="max-sm:min-h-11">Boas Práticas</TabsTrigger>
       </TabsList>
       <TabsContent value="team"><Card className="overflow-hidden shadow-none">
-        <p className="border-b px-4 py-3 text-sm text-muted-foreground">Indicadores da equipe {scope.team.name} em {formatCompetence(scope.month)}.</p>
-        <ResultTable first="Indicador" rows={panel.data?.indicators.map(m=>({
-          label:`${m.code} · ${INDICATOR_NAMES[m.code]}`,result:m.history.find(row=>row.referenceMonth===scope.month),
-        }))??[]} />
+        <p className="border-b px-4 py-3 text-sm text-muted-foreground">
+          {periodMode === "month"
+            ? `Indicadores da equipe ${scope.team.name} em ${formatCompetence(scope.month)}.`
+            : `Consolidado quadrimestral da equipe ${scope.team.name} para o quadrimestre de ${formatCompetence(scope.month)} (sem média simples mensal).`}
+        </p>
+        {periodMode === "month" ? (
+          <ResultTable first="Indicador" rows={panel.data?.indicators.map(m=>({
+            label:`${m.code} · ${INDICATOR_NAMES[m.code]}`,result:m.history.find(row=>row.referenceMonth===scope.month),
+          }))??[]} />
+        ) : (
+          <ScrollCue><Table>
+            <TableHeader><TableRow>
+              <TableHead>Indicador</TableHead><TableHead>Quadrimestre</TableHead>
+              <TableHead className="text-right">Resultado</TableHead><TableHead>Situação / Método</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {(panel.data?.indicators ?? []).map(m => {
+                const q = summarizeQuadrimestreForIndicator(m.code, m.history, scope.month, scope.currentMonth);
+                return (
+                  <TableRow key={m.code}>
+                    <TableCell className="min-w-48 font-medium">{m.code} · {INDICATOR_NAMES[m.code]}</TableCell>
+                    <TableCell className="whitespace-nowrap">{q?.quarter.shortLabel ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {q?.status === "READY" ? `${formatPecNumber.format(q.value)}${q.unit === "percent" ? "%" : ""}` : "—"}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {q?.status === "READY" ? q.methodNote : (q?.reason ?? "Indisponível")}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table></ScrollCue>
+        )}
       </Card></TabsContent>
       <TabsContent value="indicator"><Card className="overflow-hidden shadow-none">
         <p className="border-b px-4 py-3 text-sm text-muted-foreground">Histórico de {code} · {INDICATOR_NAMES[code]} por competência.</p>

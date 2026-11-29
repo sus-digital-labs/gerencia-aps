@@ -271,7 +271,7 @@ prenatal_versions AS (
     AND e.practices && ARRAY['02','04','2','4'] AND e.day BETWEEN ep.dum AND ep.prenatal_until
   GROUP BY ep.month_start, ep.episode
 ), pregnancy_observations AS (
-  SELECT ep.month_start, ep.person, ep.episode, ep.dum AS begins, ep.completed, ep.postpartum,
+  SELECT ep.month_start, ep.assessed_on, ep.person, ep.episode, ep.dum AS begins, ep.completed, ep.postpartum,
          (ep.estimated_end AND ep.gestation_end <= ep.assessed_on) AS estimated,
          coalesce(consult.first_prenatal <= ep.dum + 84, false) AS a,
          coalesce(consult.b, false) AS b,
@@ -327,6 +327,14 @@ scored AS (
     nullif(btrim(p.no_mae), '') AS mother_name,
     nullif(btrim(p.nu_micro_area), '') AS micro_area,
     CASE WHEN o.completed THEN 'completed' WHEN o.postpartum THEN 'postpartum' ELSE 'ongoing' END AS cohort_stage,
+    CASE
+      WHEN o.completed THEN 'completed'
+      WHEN o.postpartum THEN 'postpartum'
+      WHEN o.begins IS NULL THEN 'ongoing_no_dum'
+      WHEN (o.assessed_on - o.begins) <= 91 THEN 'trimester_1'
+      WHEN (o.assessed_on - o.begins) <= 195 THEN 'trimester_2'
+      ELSE 'trimester_3'
+    END AS trimester_stage,
     o.a, o.b, o.c, o.d, o.e, o.f, o.g, o.h, o.i, o.j, o.k,
     ((CASE WHEN o.a THEN 10 ELSE 0 END)
       + ${"BCDEFGHIJK".split("").map(id => `(CASE WHEN o.${id.toLowerCase()} THEN 9 ELSE 0 END)`).join(" + ")})::int AS points
@@ -338,6 +346,10 @@ scored AS (
   SELECT *
   FROM scored
   WHERE (
+    $11::text IS NULL
+    OR cohort_stage = $11
+    OR trimester_stage = $11
+  ) AND ( (
     $10::text IS NOT NULL AND (
       $9::text IS NULL
       OR ($9::text = 'counted' AND (${"ABCDEFGHIJK".split("").map(id => `($10 = '${id}' AND ${id.toLowerCase()})`).join(" OR ")}))
@@ -349,7 +361,7 @@ scored AS (
       OR ($9::text = 'counted' AND points = 100)
       OR ($9::text = 'pending' AND points < 100)
     )
-  )
+  ) )
 ), cohort_stats AS (
   SELECT
     (SELECT count(*)::int FROM pregnancy_observations) AS unfiltered_total,
@@ -368,7 +380,7 @@ SELECT c.cutoff::text AS cutoff, c.covered_since::text AS covered_since,
   cs.unfiltered_total, cs.earliest_begins, cs.excluded_records,
   total_count.total,
   page_rows.person::text AS person, page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
-  page_rows.cohort_stage, page_rows.points,
+  page_rows.cohort_stage, page_rows.trimester_stage, page_rows.points,
   page_rows.a, page_rows.b, page_rows.c, page_rows.d, page_rows.e,
   page_rows.f, page_rows.g, page_rows.h, page_rows.i, page_rows.j, page_rows.k
 FROM source_cutoff c

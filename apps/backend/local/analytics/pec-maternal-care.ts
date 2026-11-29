@@ -196,6 +196,7 @@ type MaternalNominalRow = {
   mother_name: string | null;
   micro_area: string | null;
   cohort_stage: "ongoing" | "completed" | "postpartum" | null;
+  trimester_stage?: "completed" | "postpartum" | "trimester_1" | "trimester_2" | "trimester_3" | "ongoing_no_dum" | null;
   points: number | null;
   a: boolean | null;
   b: boolean | null;
@@ -220,6 +221,7 @@ export async function loadMaternalContributions(input: PecTeamScope & {
   search?: string;
   area?: string;
   practice?: string;
+  cohortStage?: string;
 }) {
   const sql = input.code === "C2" ? childCareNominalQuery : pregnancyCareNominalQuery;
   const rows = await queryPEC<MaternalNominalRow>(sql, [
@@ -233,6 +235,7 @@ export async function loadMaternalContributions(input: PecTeamScope & {
     input.area || null,
     input.contribution || null,
     input.practice || null,
+    input.cohortStage || null,
   ]);
   const meta = rows[0];
   const cutoff = meta?.cutoff ?? null;
@@ -274,6 +277,7 @@ export async function loadMaternalContributions(input: PecTeamScope & {
       numerator: row.points ?? 0,
       denominator: 100,
       cohortStage: row.cohort_stage ?? undefined,
+      trimesterStage: row.trimester_stage ?? undefined,
       practices: buildNominalPracticeItems(input.code, statuses, { isEap }),
     }];
   });

@@ -101,6 +101,11 @@ const navigation: NavigationItem[] = [
   { name: 'Dashboard', href: 'Dashboard', icon: LayoutDashboard, description: 'Visão geral dos indicadores', group: 'Indicadores' },
   ...(IS_LOCAL_PEC ? [{ name: 'Feedback', href: '/feedback', icon: Blocks, description: 'Módulos do e-SUS APS', group: 'Indicadores' as const }] : []),
   ...(IS_LOCAL_PEC ? [{ name: 'Vínculos e acompanhamento', href: 'TerritorialLinks', icon: HeartHandshake, description: 'Cadastro e acompanhamento no território', group: 'Indicadores' as const }] : []),
+  ...(IS_LOCAL_PEC ? [
+    { name: 'C2 · Desenvolvimento Infantil', href: '/indicador/C2?tab=nominal', icon: Users, description: 'Busca ativa e boas práticas até 2 anos', group: 'Indicadores' as const },
+    { name: 'C3 · Gestação e Puerpério', href: '/indicador/C3?tab=nominal', icon: Heart, description: 'Pré-natal por trimestre e puerpério', group: 'Indicadores' as const },
+    { name: 'C6 · Pessoa Idosa', href: '/indicador/C6?tab=nominal', icon: UserCheck, description: 'Acompanhamento de idosos (60+)', group: 'Indicadores' as const },
+  ] : []),
   {
     name: 'Gestão ACS',
     href: 'ACSManagement',

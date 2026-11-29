@@ -43,6 +43,7 @@ type NominalRowItem = {
   microArea?: string | null;
   priorityAge?: boolean;
   cohortStage?: "ongoing" | "completed" | "postpartum";
+  trimesterStage?: "completed" | "postpartum" | "trimester_1" | "trimester_2" | "trimester_3" | "ongoing_no_dum";
   practices?: NominalPracticeItem[];
   individualDate?: string | null;
   householdDate?: string | null;
@@ -216,7 +217,11 @@ function practiceIconForCategory(category: PracticeCategory) {
   }
 }
 
-function cohortStageBadge(stage?: "ongoing" | "completed" | "postpartum") {
+function cohortStageBadge(stage?: "ongoing" | "completed" | "postpartum", trimester?: "completed" | "postpartum" | "trimester_1" | "trimester_2" | "trimester_3" | "ongoing_no_dum") {
+  if (trimester === "trimester_1") return <Badge variant="outline">1º trimestre</Badge>;
+  if (trimester === "trimester_2") return <Badge variant="outline">2º trimestre</Badge>;
+  if (trimester === "trimester_3") return <Badge variant="outline">3º trimestre</Badge>;
+  if (trimester === "ongoing_no_dum") return <Badge variant="warn">Em acompanhamento (DUM pendente)</Badge>;
   if (!stage) return null;
   if (stage === "completed") return <Badge variant="outline">Coorte encerrada</Badge>;
   if (stage === "postpartum") return <Badge variant="info">Puerpério</Badge>;
@@ -332,9 +337,9 @@ function CareLineTagsCell({ row, month, cnes, ine }: {
   );
 }
 
-function NominalRows({ team, month, code, contribution, practice, search, area, territorialFilter, careLine, page, setPage }: {
+function NominalRows({ team, month, code, contribution, practice, cohortStage, search, area, territorialFilter, careLine, page, setPage }: {
   team: PecTeam; month: string; code?: NominalMetricCode; contribution?: ContributionFilter;
-  practice?: string; search: string; area: string;
+  practice?: string; cohortStage?: string; search: string; area: string;
   territorialFilter?: TerritorialAxisFilter; careLine?: CareLineFilter;
   page: number; setPage: (page: number) => void;
 }) {
@@ -363,6 +368,7 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
       params.set("month", month);
       if (contribution) params.set("contribution", contribution);
       if (practice) params.set("practice", practice);
+      if (cohortStage) params.set("cohortStage", cohortStage);
       if (search) params.set("search", search);
       if (area) params.set("area", area);
       if (isCvat && territorialFilter && territorialFilter !== "all") params.set("territorialFilter", territorialFilter);
@@ -373,7 +379,7 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
       .then(data => { if (!controller.signal.aborted) setLoaded({ page, result: data }); })
       .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure); });
     return () => controller.abort();
-  }, [attempt, cnes, ine, month, page, code, contribution, practice, search, area, isCvat, territorialFilter, careLine]);
+  }, [attempt, cnes, ine, month, page, code, contribution, practice, cohortStage, search, area, isCvat, territorialFilter, careLine]);
 
   // Se a nova página desabilitou o botão que tinha o foco (primeira ou última página), o foco vai para a legenda da tabela.
   const captionRef = useRef<HTMLTableCaptionElement>(null);
@@ -605,7 +611,7 @@ function NominalRows({ team, month, code, contribution, practice, search, area, 
                           Prioritário (&lt;5 ou 60+)
                         </Badge>
                       )}
-                      {cohortStageBadge(row.cohortStage)}
+                      {cohortStageBadge(row.cohortStage, row.trimesterStage)}
                     </div>
                     {row.motherName && (
                       <p className="mt-0.5 text-xs text-muted-foreground">Mãe: {row.motherName}</p>
@@ -769,6 +775,7 @@ export function NominalTable({
   const [area, setArea] = useState("");
   const [territorialFilter, setTerritorialFilter] = useState<TerritorialAxisFilter>("all");
   const [careLine, setCareLine] = useState<CareLineFilter>("all");
+  const [cohortStage, setCohortStage] = useState("");
   const [practice, setPractice] = useState(initialPractice);
   const [localContribution, setLocalContribution] = useState<ContributionFilter | "">(initialContribution ?? "");
   const [exporting, setExporting] = useState(false);
@@ -799,6 +806,7 @@ export function NominalTable({
         });
         if (activeContribution) params.set("contribution", activeContribution);
         if (activePractice) params.set("practice", activePractice);
+        if ((code === "C2" || code === "C3") && cohortStage) params.set("cohortStage", cohortStage);
         if (search) params.set("search", search);
         if (area) params.set("area", area);
         if (isCvatCode && territorialFilter !== "all") params.set("territorialFilter", territorialFilter);
@@ -1004,6 +1012,37 @@ export function NominalTable({
                 </select>
               </label>
             )}
+            {(code === "C2" || code === "C3") && (
+              <label className="w-full space-y-1 text-xs font-semibold text-muted-foreground sm:w-56">
+                Estágio da coorte
+                <select
+                  value={cohortStage}
+                  onChange={event => {
+                    setCohortStage(event.target.value);
+                    setPage(1);
+                  }}
+                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm font-normal text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11"
+                >
+                  <option value="">Todos os estágios</option>
+                  {code === "C2" ? (
+                    <>
+                      <option value="ongoing">Monitoramento (em curso)</option>
+                      <option value="completed">Coorte encerrada (2 anos)</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="ongoing">Pré-natal em curso</option>
+                      <option value="trimester_1">1º trimestre (DUM válida)</option>
+                      <option value="trimester_2">2º trimestre (DUM válida)</option>
+                      <option value="trimester_3">3º trimestre (DUM válida)</option>
+                      <option value="ongoing_no_dum">Em acompanhamento (DUM pendente)</option>
+                      <option value="postpartum">Puerpério (D42)</option>
+                      <option value="completed">Coorte encerrada</option>
+                    </>
+                  )}
+                </select>
+              </label>
+            )}
             {isCarePractices && contribution === undefined && (
               <label className="w-44 space-y-1 text-xs font-semibold text-muted-foreground">
                 Situação
@@ -1073,7 +1112,7 @@ export function NominalTable({
               />
             </label>
             <Button type="submit" size="sm" className="max-sm:min-h-11">Filtrar lista</Button>
-            {(search || area || searchInput || areaInput || territorialFilter !== "all" || careLine !== "all" || (!lockedPractice && practice !== initialPractice) || (contribution === undefined && localContribution !== (initialContribution ?? ""))) && (
+            {(search || area || searchInput || areaInput || cohortStage || territorialFilter !== "all" || careLine !== "all" || (!lockedPractice && practice !== initialPractice) || (contribution === undefined && localContribution !== (initialContribution ?? ""))) && (
               <Button
                 type="button"
                 variant="ghost"
@@ -1084,6 +1123,7 @@ export function NominalTable({
                   setAreaInput("");
                   setSearch("");
                   setArea("");
+                  setCohortStage("");
                   setTerritorialFilter("all");
                   setCareLine("all");
                   if (!lockedPractice) setPractice(initialPractice);
@@ -1097,8 +1137,8 @@ export function NominalTable({
           </form>
         )}
         <NominalRows
-          key={`${search}/${area}/${territorialFilter}/${careLine}/${activeContribution ?? ""}/${activePractice ?? ""}`}
-          {...{ team, month, code, contribution: activeContribution, practice: activePractice, search, area, territorialFilter: isCvatCode ? territorialFilter : undefined, careLine: isCvatCode ? careLine : undefined, page, setPage }}
+          key={`${search}/${area}/${cohortStage}/${territorialFilter}/${careLine}/${activeContribution ?? ""}/${activePractice ?? ""}`}
+          {...{ team, month, code, contribution: activeContribution, practice: activePractice, cohortStage: (code === "C2" || code === "C3") ? (cohortStage || undefined) : undefined, search, area, territorialFilter: isCvatCode ? territorialFilter : undefined, careLine: isCvatCode ? careLine : undefined, page, setPage }}
         />
       </CardContent>
     </Card>

@@ -32,6 +32,7 @@ export const contributionRequestSchema = rosterRequestSchema.extend({
   area: z.string().regex(/^(?:\d{2}|FA|unknown)$/).optional(),
   territorialFilter: z.enum(["all", "tracked", "untracked", "outdated"]).optional(),
   careLine: z.enum(["all", "with_care", "pending_care", "only_territorial", "insufficient", "C2", "C3", "C4", "C5", "C6", "C7"]).optional(),
+  cohortStage: z.enum(["ongoing", "completed", "postpartum", "trimester_1", "trimester_2", "trimester_3", "ongoing_no_dum"]).optional(),
 });
 
 /** Detalhe de uma linha da lista do CVAT: mesma competência e equipe da lista, um cidadão pelo id do PEC. */

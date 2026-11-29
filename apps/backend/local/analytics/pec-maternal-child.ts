@@ -109,6 +109,7 @@ scored AS (
     nullif(btrim(p.no_mae), '') AS mother_name,
     nullif(btrim(p.nu_micro_area), '') AS micro_area,
     CASE WHEN o.completed THEN 'completed' ELSE 'ongoing' END AS cohort_stage,
+    NULL::text AS trimester_stage,
     o.a, o.b, o.c, o.d, o.e,
     ((CASE WHEN o.a THEN 20 ELSE 0 END)
       + (CASE WHEN o.b THEN 20 ELSE 0 END)
@@ -123,6 +124,9 @@ scored AS (
   SELECT *
   FROM scored
   WHERE (
+    $11::text IS NULL
+    OR cohort_stage = $11
+  ) AND ( (
     $10::text IS NOT NULL AND (
       $9::text IS NULL
       OR ($9::text = 'counted' AND (
@@ -138,7 +142,7 @@ scored AS (
       OR ($9::text = 'counted' AND points = 100)
       OR ($9::text = 'pending' AND points < 100)
     )
-  )
+  ) )
 ), cohort_stats AS (
   SELECT
     (SELECT count(*)::int FROM child_observations) AS unfiltered_total,
@@ -155,7 +159,7 @@ SELECT c.cutoff::text AS cutoff, c.covered_since::text AS covered_since,
   cs.unfiltered_total, cs.earliest_begins, cs.excluded_records,
   total_count.total,
   page_rows.person::text AS person, page_rows.name, page_rows.birth_date, page_rows.mother_name, page_rows.micro_area,
-  page_rows.cohort_stage, page_rows.points,
+  page_rows.cohort_stage, page_rows.trimester_stage, page_rows.points,
   page_rows.a, page_rows.b, page_rows.c, page_rows.d, page_rows.e
 FROM source_cutoff c
 CROSS JOIN requested_scope scope

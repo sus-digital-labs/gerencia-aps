@@ -1,7 +1,8 @@
-import { AlertTriangle, Building2, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CloudOff, FileQuestion, ListChecks, Users } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CloudOff, FileQuestion, Info, ListChecks, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { INDICATOR_NAMES, isCarePracticeNominalCode, isIndicatorCode, NOMINAL_METRIC_CODES } from "@shared/aps-indicators";
+import { summarizeQuadrimestreForIndicator } from "@shared/aps-quadrimestre";
 import { getIndicatorPractices } from "@shared/indicator-practices";
 import { canOpenScreen } from "@shared/rbac-access";
 import { hasPermission } from "@/lib/access";
@@ -62,7 +63,8 @@ export function PecIndicatorPage() {
   const { code: paramCode } = useParams();
   const [search] = useSearchParams();
   const code = paramCode ?? search.get("code") ?? "";
-  const [tab, setTab] = useState({ code, value: "overview" });
+  const [tab, setTab] = useState<{ code: string; value: string } | null>(null);
+  const [periodMode, setPeriodMode] = useState<"month" | "quadrimestre">("month");
   const [selectedPractice, setSelectedPractice] = useState({ code, practice: "", seq: 0 });
   const { user } = useAuth();
   const canNominal = hasPermission(user, "page:lista-nominal");
@@ -89,7 +91,9 @@ export function PecIndicatorPage() {
   };
   const previous = neighbour(-1);
   const following = neighbour(1);
-  const tabValue = tab.code === code ? tab.value : "overview";
+  const requestedTab = search.get("tab") === "nominal" ? "nominal" : "overview";
+  const tabValue = tab && tab.code === code ? tab.value : requestedTab;
+  const quarterSummary = metric ? summarizeQuadrimestreForIndicator(code, metric.history, scope.month, scope.currentMonth) : null;
   const activePractice = selectedPractice.code === code ? selectedPractice.practice : "";
   const practiceSeq = selectedPractice.code === code ? selectedPractice.seq : 0;
   const c7Practices = code === "C7" && result && "practices" in result ? result.practices : undefined;
@@ -126,10 +130,28 @@ export function PecIndicatorPage() {
             <TabsContent value="overview" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <Card className="min-w-0 shadow-none" data-indicator-code={code} data-pec-status={result?.status}>
                 <CardHeader className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge className="border-transparent bg-secondary text-secondary-foreground shadow-none hover:bg-secondary">{category}</Badge>
-                    <PecStatusChip result={result} />
-                    {ready && conceptStatus(ready.concept) && <ConceptChip concept={ready.concept} />}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge className="border-transparent bg-secondary text-secondary-foreground shadow-none hover:bg-secondary">{category}</Badge>
+                      <PecStatusChip result={result} />
+                      {ready && conceptStatus(ready.concept) && <ConceptChip concept={ready.concept} />}
+                    </div>
+                    <div role="group" aria-label="Visão temporal do indicador" className="inline-flex rounded-lg border bg-muted p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setPeriodMode("month")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition-colors ${periodMode === "month" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                      >
+                        Mês
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPeriodMode("quadrimestre")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition-colors ${periodMode === "quadrimestre" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                      >
+                        Quadrimestre
+                      </button>
+                    </div>
                   </div>
                   <CardTitle className="tabular-nums">
                     <span className="sr-only">Resultado em {formatCompetence(scope.month)}: </span>
@@ -138,7 +160,42 @@ export function PecIndicatorPage() {
                   <p className="text-sm text-muted-foreground">Competência {formatCompetence(scope.month)} · {scope.team?.name}</p>
                 </CardHeader>
                 <CardContent className="space-y-4 text-sm">
-                  {ready ? <>
+                  {code === "C1" && (
+                    <p role="note" className="flex items-start gap-2 rounded-lg border bg-muted/60 p-3 text-xs text-muted-foreground">
+                      <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span>C1 mede a proporção entre demanda programada e demanda espontânea sobre atendimentos realizados (faixa ótima de 50% a 70%). Não constitui fila individual de busca ativa por cidadão pendente.</span>
+                    </p>
+                  )}
+                  {periodMode === "quadrimestre" && quarterSummary && (
+                    <div className="space-y-3 rounded-xl border bg-muted/50 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{quarterSummary.quarter.label}</span>
+                        <Badge variant={quarterSummary.status === "READY" ? "ok" : "warn"}>
+                          {quarterSummary.status === "READY" ? "Consolidado" : quarterSummary.status === "INCOMPLETE_QUARTER" ? "Em curso" : "Indisponível"}
+                        </Badge>
+                      </div>
+                      {quarterSummary.status === "READY" ? (
+                        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="rounded-lg bg-card p-2.5">
+                            <dt className="text-xs text-muted-foreground">Resultado quadrimestral</dt>
+                            <dd className="mt-0.5 text-lg font-bold tabular-nums">{formatPecNumber.format(quarterSummary.value)}{quarterSummary.unit === "percent" ? "%" : ""}</dd>
+                          </div>
+                          <div className="rounded-lg bg-card p-2.5">
+                            <dt className="text-xs text-muted-foreground">Numerador</dt>
+                            <dd className="mt-0.5 text-lg font-bold tabular-nums">{formatPecNumber.format(quarterSummary.numerator)}</dd>
+                          </div>
+                          <div className="rounded-lg bg-card p-2.5">
+                            <dt className="text-xs text-muted-foreground">Denominador</dt>
+                            <dd className="mt-0.5 text-lg font-bold tabular-nums">{formatPecNumber.format(quarterSummary.denominator)}</dd>
+                          </div>
+                        </dl>
+                      ) : (
+                        <p className="text-xs text-status-warn-text">{quarterSummary.reason}</p>
+                      )}
+                      <p className="text-xs text-muted-foreground">{quarterSummary.methodNote}</p>
+                    </div>
+                  )}
+                  {periodMode === "month" && (ready ? <>
                     {conceptStatus(ready.concept) && <BandScale concept={ready.concept} />}
                     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="rounded-lg bg-muted p-3">
@@ -157,7 +214,7 @@ export function PecIndicatorPage() {
                       <span>Denominador pequeno ({formatPecNumber.format(ready.denominator)}): uma pessoa muda muito o resultado. Leia a classificação com cautela.</span>
                     </p>}
                     {ready.limitation && <p className="text-xs text-muted-foreground">{ready.limitation}</p>}
-                  </> : result && result.status !== "READY" && <p className="text-muted-foreground">{result.reason}</p>}
+                  </> : result && result.status !== "READY" && <p className="text-muted-foreground">{result.reason}</p>)}
                   {nominalOpen && <Button type="button" className="w-full max-sm:min-h-11 sm:w-auto" onClick={() => setTab({ code, value: "nominal" })}>
                     <ListChecks className="size-4" aria-hidden="true" />
                     {isCarePracticeNominalCode(code)
