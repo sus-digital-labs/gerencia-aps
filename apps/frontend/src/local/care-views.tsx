@@ -1,13 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Bug, Heart, HeartPulse } from "lucide-react";
+import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { INDICATOR_NAMES, type IndicatorCode } from "@shared/aps-indicators";
+import { INDICATOR_NAMES, type IndicatorCode, type NominalMetricCode } from "@shared/aps-indicators";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { hasPermission } from "@/lib/access";
 import type { loadVigilance, loadWomensHealth } from "../../../backend/local/modules-care";
+import { cardioNominalAvailability, cardioNominalKey, cardioNominalReasonText } from "./care-cardio";
 import { formatPecNumber, formatPecValue, pecJson, pecStatus, usePecScope, type PecPanel } from "./pec";
+import { NominalTable } from "./nominal";
 import {
   areaLabel, ModuleFrame, ModuleNotice, ModulePanel, ModuleQueryState, ModuleScopeFilters, ModuleStats,
   shortDate, useScopedModule,
@@ -91,41 +96,81 @@ function VectorVigilance({ scope }: { scope: Scope }) {
 }
 
 const cardioCodes = ["C4", "C5"] as const;
+type CardioCode = (typeof cardioCodes)[number];
 
 function Cardiovascular({ scope }: { scope: Scope }) {
   const primary = scope.team?.typeCode === "70" || scope.team?.typeCode === "76";
   const query = useModuleIndicators(scope, cardioCodes, primary);
+  const [tab, setTab] = useState<CardioCode>("C4");
+  const { user } = useAuth();
+  const canNominal = hasPermission(user, "page:lista-nominal");
   return (
     <>
       {!scope.team || primary
         ? <ModuleQueryState scope={scope} query={query} />
         : <ModuleNotice>Selecione uma equipe eSF ou eAP para consultar o acompanhamento de diabetes e hipertensão.</ModuleNotice>}
-      {query.data && (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {query.data.indicators.map(metric => {
-            const result = metric.history.find(row => row.referenceMonth === scope.month);
-            if (!result) return null;
+      {primary && (
+        <Tabs value={tab} onValueChange={value => setTab(value as CardioCode)} className="space-y-4">
+          {/* O seletor fica fora de qualquer condição de disponibilidade: escolher Hipertensão não depende de Diabetes. */}
+          <TabsList aria-label="Seletor Diabetes/Hipertensão" className="h-auto flex-wrap">
+            <TabsTrigger value="C4">Diabetes · C4</TabsTrigger>
+            <TabsTrigger value="C5">Hipertensão · C5</TabsTrigger>
+          </TabsList>
+          {cardioCodes.map(code => {
+            const result = query.data?.indicators.find(metric => metric.code === code)?.history.find(row => row.referenceMonth === scope.month);
+            const availability = cardioNominalAvailability({
+              code, result, canNominal, nominalAllowed: scope.nominalAllowed, primary,
+              month: scope.month, currentMonth: scope.currentMonth,
+            });
             return (
-              <ModulePanel key={metric.code} title={INDICATOR_NAMES[metric.code]}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge variant="outline">{pecStatus[result.status]}</Badge>
-                  {result.status === "READY" && <strong className="text-xl">{formatPecValue(result)}</strong>}
-                </div>
-                {"reason" in result && <p className="text-sm text-slate-700">{result.reason}</p>}
-                {result.evidence?.length ? (
-                  <dl className="space-y-2 text-sm">
-                    {result.evidence.map(item => (
-                      <div key={item.label} className="flex justify-between gap-3 border-b border-slate-100 pb-1">
-                        <dt>{item.label}</dt><dd className="font-semibold tabular-nums">{formatPecNumber.format(item.value)}</dd>
+              <TabsContent key={code} value={code} className="space-y-4">
+                <ModulePanel title={INDICATOR_NAMES[code]}>
+                  {query.isPending ? (
+                    <p role="status" className="text-sm text-slate-600">Consultando o PEC local…</p>
+                  ) : !result ? (
+                    <p role="status" className="text-sm text-slate-600">
+                      {query.isError
+                        ? "Não foi possível consultar o PEC local para esta competência."
+                        : "O indicador não se aplica a esta equipe nesta competência."}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge variant="outline">{pecStatus[result.status]}</Badge>
+                        {result.status === "READY" && <strong className="text-xl">{formatPecValue(result)}</strong>}
                       </div>
-                    ))}
-                  </dl>
-                ) : null}
-                <Button variant="outline" size="sm" asChild><Link to={`/indicador/${metric.code}?${scope.linkParams}`}>Abrir indicador {metric.code}</Link></Button>
-              </ModulePanel>
+                      {"reason" in result && <p className="text-sm text-slate-700">{result.reason}</p>}
+                      {result.evidence?.length ? (
+                        <dl className="space-y-2 text-sm">
+                          {result.evidence.map(item => (
+                            <div key={item.label} className="flex justify-between gap-3 border-b border-slate-100 pb-1">
+                              <dt>{item.label}</dt><dd className="font-semibold tabular-nums">{formatPecNumber.format(item.value)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      ) : null}
+                      {availability.open && scope.team ? (
+                        <NominalTable key={cardioNominalKey(scope, code)} team={scope.team} month={scope.month}
+                          code={code as NominalMetricCode} />
+                      ) : (
+                        <div className="space-y-1 rounded-lg border border-slate-200 p-3">
+                          <h3 className="text-sm font-semibold">{cardioNominalReasonText(availability.reason, result)}</h3>
+                          <p className="text-sm text-slate-600">
+                            A seção continua mostrando o resultado de {INDICATOR_NAMES[code]} para o recorte escolhido.
+                          </p>
+                          {result.status === "API_UNAVAILABLE" && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Tentar novamente</Button>
+                          )}
+                        </div>
+                      )}
+                      <Button variant="outline" size="sm" asChild><Link to={`/indicador/${code}?${scope.linkParams}`}>Abrir indicador {code}</Link></Button>
+                    </>
+                  )}
+                </ModulePanel>
+              </TabsContent>
             );
           })}
-        </div>
+        </Tabs>
       )}
       <ModulePanel title="Estratificação individual do risco cardiovascular">
         <ModuleNotice>O cálculo exige protocolo clínico homologado e medições individuais completas, com data e unidades verificadas. Os indicadores C4 e C5 medem o acompanhamento de condições na equipe. Planos de cuidado e alertas individuais dependem do fluxo clínico do município.</ModuleNotice>
