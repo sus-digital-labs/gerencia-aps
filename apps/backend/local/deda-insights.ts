@@ -96,10 +96,9 @@ export function operationFor(question: string): DedaOperation {
   const text = normalize(question);
   if (scheduleIntent.test(text)) return { kind: "guidance", topic: "schedule" };
   if (reportStateQuestion.test(text)) return { kind: "reportState" };
-  if (metricQuestion.test(text)) {
-    const code = text.match(indicatorCode)?.[1]?.toUpperCase();
-    if (code) return { kind: "metrics", code: code as IndicatorCode };
-  }
+  const code = text.match(indicatorCode)?.[1]?.toUpperCase();
+  // Código sozinho ("E o C5?") também é operação de métrica: a intenção é explícita pelo próprio código.
+  if (code && (metricQuestion.test(text) || text.length <= 24)) return { kind: "metrics", code: code as IndicatorCode };
   const intent = reportIntent(question);
   return intent ? { kind: "report", intent } : { kind: "none" };
 }
@@ -180,6 +179,9 @@ export type AggregateMetric = {
 };
 
 const count = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+/** C4–C6 publicam numerador e denominador em pontos (pessoa × 100 boas práticas); os demais, em pessoas. */
+const POINTS_PER_PERSON = new Set(["C4", "C5", "C6"]);
+const peopleIn = (code: string, denominator: number) => POINTS_PER_PERSON.has(code) ? Math.round(denominator / 100) : denominator;
 
 export function metricContract(row: unknown, meta: { code: string; name: string; month: string; cnes: string; ine?: string | null; through?: string | null; quality?: string }): AggregateMetric {
   const value = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
@@ -196,11 +198,12 @@ export function metricContract(row: unknown, meta: { code: string; name: string;
     if (denominator === null || denominator <= 0) {
       return { ...base, total: null, numerator: null, denominator, percent: null, target: null, status: "NO_DATA", reason: "Sem denominador elegível no recorte." };
     }
-    if (denominator < MIN_AGGREGATE_DENOMINATOR) {
+    const people = peopleIn(meta.code, denominator);
+    if (people < MIN_AGGREGATE_DENOMINATOR) {
       return { ...base, total: null, numerator: null, denominator: null, percent: null, target: null, status: "SUPPRESSED",
         reason: `Recorte com menos de ${MIN_AGGREGATE_DENOMINATOR} pessoas no denominador; percentual suprimido.` };
     }
-    return { ...base, total: denominator, numerator, denominator, percent, target: null, status: "READY", reason: null };
+    return { ...base, total: people, numerator, denominator, percent, target: null, status: "READY", reason: null };
   }
   if (status === "NO_DATA" || status === "SOURCE_PENDING" || status === "API_UNAVAILABLE" || status === "MISSING_REQUIRED_CRITERIA") {
     return { ...base, total: null, numerator: null, denominator: null, percent: null, target: null, status, reason };
@@ -208,17 +211,30 @@ export function metricContract(row: unknown, meta: { code: string; name: string;
   return { ...base, total: null, numerator: null, denominator: null, percent: null, target: null, status: "UNAVAILABLE", reason };
 }
 
-function metricText(metric: AggregateMetric, scope: string) {
+export function metricText(metric: AggregateMetric, scope: string) {
   const month = `${metric.month.slice(5)}/${metric.month.slice(0, 4)}`;
   const through = metric.source.through ? ` Processamento do PEC até ${dateBr(metric.source.through)}.` : "";
+  const tail = " É uma métrica agregada; a lista de pessoas fica na tela do indicador, para quem tem permissão.";
+  const head = `${metric.code} — ${metric.name} em ${scope}, competência ${month}: `;
   if (metric.status === "READY") {
-    return `${metric.code} — ${metric.name} em ${scope}, competência ${month}: ${metric.numerator} de ${metric.denominator} pessoas no recorte (${percentBr(metric.percent ?? 0)}).${through} É uma métrica agregada; a lista de pessoas fica na tela do indicador, para quem tem permissão.`;
+    // A unidade muda por indicador: C4–C6 publicam pontos (pessoa × 100), C7 publica pesos, C2/C3 pontos por pessoa.
+    const percent = percentBr(metric.percent ?? 0);
+    if (POINTS_PER_PERSON.has(metric.code)) {
+      return `${head}${metric.numerator} de ${metric.denominator} pontos de boas práticas (${percent}), o equivalente a ${metric.total} pessoas elegíveis no recorte.${through}${tail}`;
+    }
+    if (metric.code === "C7") {
+      return `${head}${metric.numerator} pontos ponderados de ${metric.denominator} possíveis (pesos das práticas A 20, B 30, C 30, D 20) — ${percent}.${through}${tail}`;
+    }
+    if (metric.code === "C2" || metric.code === "C3") {
+      return `${head}${metric.numerator} pontos somados em ${metric.total} pessoas elegíveis (${percent}).${through}${tail}`;
+    }
+    return `${head}${metric.numerator} de ${metric.denominator} no recorte (${percent}).${through}${tail}`;
   }
   if (metric.status === "SUPPRESSED") {
-    return `${metric.code} — ${metric.name} em ${scope}, competência ${month}: o recorte tem menos de ${MIN_AGGREGATE_DENOMINATOR} pessoas no denominador, então não mostro o percentual nem os números para não individualizar ninguém. Amplie o recorte (a unidade em vez da equipe) ou abra o indicador na tela.`;
+    return `${head}o recorte tem menos de ${MIN_AGGREGATE_DENOMINATOR} pessoas no denominador, então não mostro o percentual nem os números para não individualizar ninguém. Amplie o recorte (a unidade em vez da equipe) ou abra o indicador na tela.`;
   }
   if (metric.status === "NO_DATA") {
-    return `${metric.code} — ${metric.name} em ${scope}, competência ${month}: não há denominador elegível neste recorte. Isso é ausência de registro elegível, não um resultado zero.${through}`;
+    return `${head}não há denominador elegível neste recorte. Isso é ausência de registro elegível, não um resultado zero.${through}`;
   }
   if (metric.status === "API_UNAVAILABLE") {
     return `${metric.code} — ${metric.name}: a consulta dessa fonte do PEC está indisponível agora. Não há número para mostrar; tente de novo mais tarde.`;

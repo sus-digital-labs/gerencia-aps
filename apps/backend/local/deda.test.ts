@@ -11,7 +11,7 @@ import {
   sanitizedAnswer, screenContext, takeModelQuota, withoutPersonalData,
 } from "./deda";
 import { requestContext } from "./request-context";
-import { metricContract, operationFor, reportStateAnswer } from "./deda-insights";
+import { metricContract, metricText, operationFor, reportStateAnswer } from "./deda-insights";
 import type { LocalPrincipal } from "./users";
 import {
   DedaHttpError, dedaRequestWithTimeout, failureText, sanitizedClientMessage,
@@ -573,17 +573,21 @@ describe("Deda no perfil local", () => {
 
     it("E. orientação, métricas agregadas e estado continuam úteis", () => {
       expect(operationFor("Como está o C4?").kind).toBe("metrics");
+      expect(operationFor("E o C5?")).toEqual({ kind: "metrics", code: "C5" });
       expect(operationFor("Meus relatórios estão prontos?").kind).toBe("reportState");
       expect(operationFor("Como exporto o relatório de produção?")).toEqual({ kind: "report", intent: expect.objectContaining({ kind: "producao" }) });
       expect(reportStateAnswer([{ kind: "producao", month: "2026-10", status: "Relatório pronto para baixar", ready: true }]).content).toMatch(/1 pronto/);
       const meta = { code: "C4", name: "Diabetes", month: "2026-10", cnes: "1111111", ine: "0000000001" };
-      const zero = metricContract({ status: "READY", numerator: 0, denominator: 12, value: 0 }, meta);
-      expect(zero).toMatchObject({ status: "READY", numerator: 0, denominator: 12, percent: 0 });
+      const zero = metricContract({ status: "READY", numerator: 0, denominator: 1200, value: 0 }, meta);
+      expect(zero).toMatchObject({ status: "READY", numerator: 0, denominator: 1200, percent: 0, total: 12 });
       const empty = metricContract({ status: "NO_DATA" }, meta);
       expect(empty).toMatchObject({ status: "NO_DATA", percent: null, denominator: null });
-      const small = metricContract({ status: "READY", numerator: 1, denominator: 3, value: 33.3 }, meta);
+      const small = metricContract({ status: "READY", numerator: 1, denominator: 300, value: 33.3 }, meta);
       expect(small).toMatchObject({ status: "SUPPRESSED", numerator: null, denominator: null, percent: null });
       expect(metricContract({ status: "API_UNAVAILABLE" }, meta).status).toBe("API_UNAVAILABLE");
+      expect(metricText(zero, "UBS Alfa")).toMatch(/0 de 1200 pontos de boas práticas .* 12 pessoas elegíveis/);
+      expect(metricText(metricContract({ status: "READY", numerator: 2520, denominator: 97, value: 25.98 }, { ...meta, code: "C2" }), "UBS Alfa"))
+        .toMatch(/2520 pontos somados em 97 pessoas elegíveis/);
     });
 
     it("F. permissões humanas amplas não ampliam o contrato do modelo", async () => {

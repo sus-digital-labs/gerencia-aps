@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isVisitQuestion,
   metricContract,
+  metricText,
   metricsAnswer,
   MIN_AGGREGATE_DENOMINATOR,
   operationFor,
@@ -169,6 +170,7 @@ describe("Deda: perguntas com dados e links", () => {
 
     it("escolhe a operação por vocabulário fechado, sem texto livre", () => {
       expect(operationFor("Como está o C4?")).toEqual({ kind: "metrics", code: "C4" });
+      expect(operationFor("E o C5?")).toEqual({ kind: "metrics", code: "C5" });
       expect(operationFor("Qual o resultado do indicador CVAT2?")).toEqual({ kind: "metrics", code: "CVAT2" });
       expect(operationFor("Meus relatórios estão prontos?")).toEqual({ kind: "reportState" });
       expect(operationFor("Como exporto o relatório de produção?")).toMatchObject({ kind: "report", intent: { kind: "producao" } });
@@ -178,18 +180,29 @@ describe("Deda: perguntas com dados e links", () => {
     });
 
     it("distingue zero, ausência de fonte e recorte suprimido no contrato agregado", () => {
-      const zero = metricContract({ status: "READY", numerator: 0, denominator: 12, value: 0 }, meta);
-      expect(zero).toEqual(expect.objectContaining({ status: "READY", total: 12, numerator: 0, denominator: 12, percent: 0 }));
+      const zero = metricContract({ status: "READY", numerator: 0, denominator: 1200, value: 0 }, meta);
+      expect(zero).toEqual(expect.objectContaining({ status: "READY", total: 12, numerator: 0, denominator: 1200, percent: 0 }));
       const empty = metricContract({ status: "NO_DATA", reason: "Sem denominador elegível no recorte de equipe, unidade e competência." }, meta);
       expect(empty).toEqual(expect.objectContaining({ status: "NO_DATA", numerator: null, denominator: null, percent: null }));
       const pending = metricContract({ status: "API_UNAVAILABLE" }, meta);
       expect(pending.status).toBe("API_UNAVAILABLE");
       expect(metricContract({ status: "MISSING_REQUIRED_CRITERIA" }, meta).status).toBe("MISSING_REQUIRED_CRITERIA");
-      const small = metricContract({ status: "READY", numerator: 1, denominator: MIN_AGGREGATE_DENOMINATOR - 1, value: 50 }, meta);
+      const small = metricContract({ status: "READY", numerator: 1, denominator: (MIN_AGGREGATE_DENOMINATOR - 1) * 100, value: 50 }, meta);
       expect(small).toEqual(expect.objectContaining({ status: "SUPPRESSED", numerator: null, denominator: null, percent: null }));
       // Contrato fechado: só os campos previstos, sem pessoa, identificador ou texto da fonte.
       expect(Object.keys(zero).sort()).toEqual(["code", "denominator", "month", "name", "numerator", "percent", "reason", "scope", "source", "status", "target", "total"]);
       expect(JSON.stringify(zero)).not.toMatch(/cns|nome|paciente/i);
+    });
+    it("fala a unidade de cada indicador: pontos em C4–C6, pontos por pessoa em C2/C3, pesos em C7", () => {
+      const c4 = metricContract({ status: "READY", numerator: 17875, denominator: 20900, value: 85.53 }, meta);
+      const c4Text = metricText(c4, "UBS Alfa, equipe Equipe A");
+      expect(c4Text).toMatch(/17875 de 20900 pontos de boas práticas/);
+      expect(c4Text).toMatch(/209 pessoas elegíveis/);
+      expect(c4Text).not.toMatch(/20900 pessoas/);
+      const c2 = metricContract({ status: "READY", numerator: 2520, denominator: 97, value: 25.98 }, { ...meta, code: "C2", name: "Desenvolvimento infantil" });
+      expect(metricText(c2, "UBS Alfa")).toMatch(/2520 pontos somados em 97 pessoas elegíveis/);
+      const c7 = metricContract({ status: "READY", numerator: 45.03, denominator: 100, value: 45.03 }, { ...meta, code: "C7", name: "Prevenção do câncer" });
+      expect(metricText(c7, "UBS Alfa")).toMatch(/45.03 pontos ponderados de 100 possíveis/);
     });
 
     it("lista o estado dos relatórios sem abrir nem resumir o conteúdo", () => {
