@@ -1,20 +1,27 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Activity, AlertTriangle, Building2, RefreshCw, Target, TrendingUp, Users } from "lucide-react";
-import { motion } from "framer-motion";
+import { Activity, AlertTriangle, ArrowRight, Building2, Database, FileDown, Home, Shield, Syringe, Target, TrendingUp, Trophy, Users, type LucideIcon } from "lucide-react";
 import { APS_INDICATOR_GROUPS, INDICATOR_NAMES, OPERATIONAL_METRIC_CODES } from "@shared/aps-indicators";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import GlobalFilters from "@/components/filters/GlobalFilters";
-import IndicatorCard from "@/components/indicators/IndicatorCard";
+import { IndicatorGrid } from "@/components/indicators/IndicatorGrid";
+import { PageHeader } from "@/components/indicators/PageHeader";
+import { PecErrorNotice } from "@/components/indicators/PecErrorNotice";
 import StatsCard from "@/components/dashboard/StatsCard";
-import { usePecPanel, usePecScope } from "@/local/pec";
+import { pecJson, usePecPanel, usePecScope } from "@/local/pec";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { canOpenScreen } from "@shared/rbac-access";
+import { hasPermission } from "@/lib/access";
+import type { loadGamification, loadQuality } from "../../../backend/local/modules";
+import { CardGridSkeleton } from "@/components/loading/skeletons";
 
 const categories = [
   { id: "all", label: "Todos", icon: Activity, codes: OPERATIONAL_METRIC_CODES, teamTypes: [] },
-  { id: "primary", label: "eSF/eAP (7)", icon: Users, codes: APS_INDICATOR_GROUPS.primary.codes, teamTypes: ["70", "76"] },
+  { id: "primary", label: "eSF / eAP (7)", icon: Users, codes: APS_INDICATOR_GROUPS.primary.codes, teamTypes: ["70", "76"] },
   { id: "dental", label: "eSB (6)", icon: Users, codes: APS_INDICATOR_GROUPS.dental.codes, teamTypes: ["71"] },
   { id: "multi", label: "eMulti (2)", icon: Building2, codes: APS_INDICATOR_GROUPS.multi.codes, teamTypes: ["72"] },
   { id: "territorial", label: "CVAT (6)", icon: Target, codes: APS_INDICATOR_GROUPS.territorial.codes, teamTypes: ["70", "76"] },
@@ -22,15 +29,31 @@ const categories = [
 
 export default function Dashboard() {
   const [categoryId, setCategoryId] = useState("all");
+  const { user } = useAuth();
+  const has = (permission: string) => hasPermission(user, permission);
+  const canIndicators = has("module:indicadores-aps");
+  const canQuality = has("page:qualidade-dados");
+  const canOpen = (href: string) => canOpenScreen(user, href);
   const scope = usePecScope();
-  const panel = usePecPanel(scope.team, scope.month);
+  const panel = usePecPanel(canIndicators ? scope.team : undefined, scope.month);
+  const quality = useQuery({
+    queryKey: ["pec-module", "quality", scope.team?.cnes, scope.team?.ine],
+    enabled: canQuality && Boolean(scope.team), staleTime: 60_000, retry: false,
+    queryFn: ({ signal }) => pecJson<Awaited<ReturnType<typeof loadQuality>>>("quality", scope.linkParams, signal),
+  });
+  const ranking = useQuery({
+    queryKey: ["pec-module", "gamification", scope.month],
+    enabled: canIndicators && Boolean(scope.month), staleTime: 300_000, retry: false,
+    queryFn: ({ signal }) => pecJson<Awaited<ReturnType<typeof loadGamification>>>("gamification", new URLSearchParams({ month: scope.month }), signal),
+  });
+  const rankedTeams = ranking.data?.teams.filter(team => team.position !== null).slice(0, 3) ?? [];
   const category = categories.find(item => item.id === categoryId) ?? categories[0];
   const selectedMetrics = panel.data?.indicators ?? [];
   const ready = selectedMetrics.filter(metric =>
     metric.history.some(result => result.referenceMonth === scope.month && result.status === "READY")).length;
   const visible = selectedMetrics.filter(metric => category.codes.some(code => code === metric.code));
-  const loading = scope.directory.isPending || Boolean(scope.team && panel.isPending);
-  const error = scope.directory.error ?? panel.error;
+  const loading = scope.directory.isPending || Boolean(canIndicators && scope.team && panel.isPending);
+  const error = scope.directory.error ?? (canIndicators ? panel.error : null);
 
   function changeCategory(next: string) {
     setCategoryId(next);
@@ -41,83 +64,147 @@ export default function Dashboard() {
     if (preferred) scope.selectTeam(preferred);
   }
 
+  const metricsWithResult = selectedMetrics.map(metric => ({ code: metric.code, result: metric.history.find(entry => entry.referenceMonth === scope.month) }));
+  const attention = metricsWithResult.filter(item => item.result?.status === "READY" && item.result.concept === "regular").map(item => item.code);
+  const linkFor = (code: string) => canOpen(`/indicador/${code}`) ? `/indicador/${code}?${scope.linkParams}` : null;
+  const firstAttention = attention[0] ? linkFor(attention[0]) : null;
+  const activePeople = quality.data?.activePeople;
+  const withoutDocument = quality.data?.withoutDocument;
+  const shortcuts = [
+    canOpen("/relatorios/imunizacao") && { href: `/relatorios/imunizacao?${scope.linkParams}`, icon: Syringe, label: "Consultar imunização",
+      note: "Doses aplicadas no PEC; a taxa de cobertura exige a população de referência." },
+    canOpen("/acs") && { href: `/acs?${scope.linkParams}`, icon: Home, label: "Consultar visitas no PEC", note: "Visitas domiciliares dos ACS." },
+    canOpen("/vinculo-acompanhamento/cadastro-individual") && { href: `/vinculo-acompanhamento/cadastro-individual?${scope.linkParams}`, icon: Users,
+      label: "Cadastro individual", note: "Cidadãos vinculados à equipe." },
+  ].filter(item => Boolean(item)) as { href: string; icon: LucideIcon; label: string; note: string }[];
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
-      <div className="sticky top-0 z-20 border-b bg-white/80 backdrop-blur-md">
-        <div className="mx-auto max-w-[1600px] px-6 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-gray-900">SUS Analytics</h1>
-              <p className="text-sm text-gray-500">Sistema de Monitoramento Saúde Brasil 360</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge className="bg-emerald-100 px-3 py-1 text-emerald-700">
-                <Activity className="mr-1 size-3" /> PEC local
-              </Badge>
-              <Button variant="outline" size="sm" disabled={loading}
-                onClick={() => void (scope.team ? panel.refetch() : scope.directory.refetch())}>
-                <RefreshCw className="size-4" /> Atualizar
-              </Button>
-              <Button variant="outline" size="sm" asChild><Link to={`/nominais?${scope.linkParams}`}>Lista nominal</Link></Button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="mx-auto max-w-[1600px] space-y-6 px-6 py-6">
+    <div className="min-h-screen">
+      <PageHeader title="Saúde Brasil 360" subtitle="Sistema de Monitoramento da Atenção Primária à Saúde"
+        onRefresh={() => void (canIndicators && scope.team ? panel.refetch() : scope.directory.refetch())} refreshDisabled={loading}
+        actions={<>
+          <Badge variant="ok" className="px-3 py-1"><Activity aria-hidden="true" /> PEC local</Badge>
+          {canOpen("/relatorios") && <Button variant="outline" size="sm" className="max-sm:min-h-11" asChild><Link to={`/relatorios?${scope.linkParams}`}><FileDown className="size-4" aria-hidden="true" /> Exportar</Link></Button>}
+        </>} />
+      <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <GlobalFilters filters={scope.filters} onFilterChange={scope.update} units={scope.units}
           teams={scope.unitTeams.map(team => ({ id: team.ine, name: team.name }))}
           onReset={() => { setCategoryId("all"); scope.reset(); }} pecScope maxCompetence={scope.currentMonth} />
-        {error && <p role="alert" className="rounded-xl bg-white p-4 text-sm text-red-700 shadow-sm">{error.message}</p>}
-        {loading && <p role="status" className="rounded-xl bg-white p-4 text-sm text-gray-600 shadow-sm">Consultando a fonte do PEC local…</p>}
+        {error && <PecErrorNotice error={error} failedAt={canIndicators && panel.error ? panel.errorUpdatedAt : undefined}
+          onRetry={() => void (scope.directory.error ? scope.directory.refetch() : panel.refetch())} retrying={scope.directory.isFetching || panel.isFetching} />}
+        {loading && !canIndicators && <CardGridSkeleton count={3} label="Consultando a fonte do PEC local…" />}
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <StatsCard title="Indicadores" value={OPERATIONAL_METRIC_CODES.length} subtitle="Catálogo Saúde Brasil 360" icon={Target} color="blue" />
-          <StatsCard title="Indicadores apurados" value={panel.data ? ready : "—"} subtitle="No recorte selecionado" icon={TrendingUp} color="green" />
-          <StatsCard title="Equipes ativas" value={scope.directory.data ? scope.teams.length : "—"} subtitle="Cadastradas no PEC" icon={Users} color="purple" />
-          <StatsCard title="Pendências de apuração" value={panel.data ? selectedMetrics.length - ready : "—"} subtitle="Fonte, cobertura ou critérios" icon={AlertTriangle} color="orange" />
-        </div>
+        {(canIndicators || canQuality) && <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {canIndicators && <>
+            <StatsCard title="Precisam de atenção" value={panel.data ? attention.length : "—"} icon={AlertTriangle}
+              subtitle={!panel.data ? "No recorte selecionado" : attention.length ? `${attention.join(", ")} em Regular` : "Nenhum indicador em Regular"}
+              action={firstAttention && <Link to={firstAttention} className="inline-flex min-h-6 items-center text-sm font-medium text-primary underline underline-offset-4 max-sm:min-h-11">Ver {attention[0]}</Link>} />
+            <StatsCard title="Indicadores apurados" value={panel.data ? `${ready} de ${selectedMetrics.length}` : "—"} subtitle="No recorte selecionado" icon={TrendingUp} />
+            <StatsCard title="Equipes ativas" value={scope.directory.data ? scope.teams.length : "—"} subtitle="Cadastradas no PEC" icon={Users} />
+          </>}
+          {canQuality && <StatsCard title="Problemas de dados" icon={Shield}
+            value={withoutDocument === undefined ? "—" : activePeople === undefined ? withoutDocument : `${withoutDocument.toLocaleString("pt-BR")} de ${activePeople.toLocaleString("pt-BR")}`}
+            subtitle={quality.error ? "Consulta de qualidade indisponível" : "Cadastros ativos sem CPF e CNS"}
+            action={canOpen("/qualidade") && withoutDocument ? <Link to={`/qualidade?${scope.linkParams}`} className="inline-flex min-h-6 items-center text-sm font-medium text-primary underline underline-offset-4 max-sm:min-h-11">Corrigir cadastros</Link> : undefined} />}
+        </div>}
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-4">
-          <div className="space-y-4 xl:col-span-3">
+          {canIndicators && <div className="min-w-0 space-y-4 xl:col-span-3">
             <Tabs value={category.id} onValueChange={changeCategory}>
-              <TabsList className="h-auto flex-wrap bg-white/80 shadow-sm">
+              <TabsList className="h-auto flex-wrap justify-start border bg-card">
                 {categories.map(({ id, label, icon: Icon }) => (
-                  <TabsTrigger value={id} key={id}><Icon className="size-4" /> {label}</TabsTrigger>
+                  <TabsTrigger value={id} key={id} className="gap-1.5 max-sm:min-h-11"><Icon className="size-4" aria-hidden="true" /> {label}</TabsTrigger>
                 ))}
               </TabsList>
             </Tabs>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {visible.map((metric, index) => {
-                const code = metric.code;
-                const result = metric.history.find(entry => entry.referenceMonth === scope.month);
-                const group = code.startsWith("CVAT") ? "CVAT" : code.startsWith("B") ? "eSB" : code.startsWith("M") ? "eMulti" : "eSF/eAP";
-                return (
-                  <motion.div key={code} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.035 }}>
-                    <Link to={`/indicador/${code}?${scope.linkParams}`}>
-                      <IndicatorCard code={code} pec={{ name: INDICATOR_NAMES[code], category: group, result }} />
-                    </Link>
-                  </motion.div>
-                );
-              })}
-            </div>
+            {loading ? <CardGridSkeleton label="Consultando a fonte do PEC local…" className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" /> : (
+              <IndicatorGrid className="lg:grid-cols-3" linkFor={linkFor} onRetry={() => void panel.refetch()} retrying={panel.isFetching}
+                failedAt={panel.dataUpdatedAt || undefined}
+                items={visible.map(metric => ({
+                  code: metric.code, name: INDICATOR_NAMES[metric.code], category: categoryOf(metric.code),
+                  result: metric.history.find(entry => entry.referenceMonth === scope.month),
+                }))} />
+            )}
             {!loading && !error && visible.length === 0 && (
-              <p role="status" className="rounded-xl bg-white p-4 text-sm text-gray-600 shadow-sm">
+              <p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
                 {scope.team ? "O recorte selecionado não tem indicadores desta categoria." : "O PEC não retornou uma unidade e equipe para consulta."}
               </p>
             )}
-          </div>
-          <Card className="self-start border-0 bg-white/80 shadow-lg">
-            <CardHeader><CardTitle>Fonte dos dados</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-sm text-gray-600">
-              <p>PEC local · Saúde Brasil 360</p>
-              {scope.team && <p>{scope.team.name} · {scope.team.unitName}</p>}
-              {panel.data?.sourceThrough && <p>Corte observado {panel.data.sourceThrough.split("-").reverse().join("/")}</p>}
-              {panel.data?.cache.status === "HIT" && <p>Agregados em cache</p>}
-              <Button variant="outline" size="sm" asChild><Link to={`/nominais?${scope.linkParams}`}>Cadastro nominal</Link></Button>
-            </CardContent>
-          </Card>
+          </div>}
+          <aside className={`min-w-0 space-y-6 ${canIndicators ? "" : "xl:col-span-4"}`}>
+            {canQuality && <Card className="overflow-hidden shadow-none">
+              <PanelHeader icon={Shield} title="Qualidade dos Dados" />
+              <CardContent className="space-y-4 p-4">
+                {quality.error ? <PecErrorNotice error={quality.error} failedAt={quality.errorUpdatedAt} onRetry={() => void quality.refetch()}
+                  retrying={quality.isFetching} className="p-3" /> : <dl className="grid grid-cols-2 gap-3">
+                  <div>
+                    <dt className="text-sm text-muted-foreground">Cadastros ativos</dt>
+                    <dd className="mt-1 text-2xl font-bold leading-tight tabular-nums text-foreground">{activePeople?.toLocaleString("pt-BR") ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted-foreground">Sem CPF e CNS</dt>
+                    <dd className="mt-1 text-2xl font-bold leading-tight tabular-nums text-foreground">{withoutDocument?.toLocaleString("pt-BR") ?? "—"}</dd>
+                  </div>
+                </dl>}
+                {canOpen("/qualidade") && <Button variant="outline" size="sm" className="max-sm:min-h-11" asChild><Link to={`/qualidade?${scope.linkParams}`}>Consultar qualidade de dados</Link></Button>}
+              </CardContent>
+            </Card>}
+            {canIndicators && <Card className="overflow-hidden shadow-none">
+              <PanelHeader icon={Trophy} title="Ranking das Equipes" />
+              <CardContent className="space-y-3 p-4 text-sm">
+                {rankedTeams.length ? <ol className="divide-y rounded-lg border">
+                  {rankedTeams.map(team => <li key={`${team.cnes}/${team.ine}`} className="flex items-baseline gap-3 px-3 py-2">
+                    <span className="w-8 shrink-0 font-bold tabular-nums text-primary">{team.position}º</span>
+                    <span className="min-w-0 flex-1 font-medium text-foreground">{team.name}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{team.score?.toLocaleString("pt-BR")} pts</span>
+                  </li>)}
+                </ol> : ranking.error ? <PecErrorNotice error={ranking.error} title="Ranking indisponível neste recorte." failedAt={ranking.errorUpdatedAt}
+                  onRetry={() => void ranking.refetch()} retrying={ranking.isFetching} className="p-3" />
+                  : <p role="status" className="text-muted-foreground">{ranking.isFetching ? "Consultando o ranking…" : "Nenhuma equipe pontuada nesta competência."}</p>}
+                {canOpen("/gamificacao") && <Button variant="outline" size="sm" className="max-sm:min-h-11" asChild><Link to={`/gamificacao?${scope.linkParams}`}>Ver ranking</Link></Button>}
+              </CardContent>
+            </Card>}
+            <Card className="shadow-none">
+              <PanelHeader icon={Database} title="Fonte dos dados" />
+              <CardContent className="space-y-3 p-4 text-sm text-muted-foreground">
+                <p>PEC local · Saúde Brasil 360</p>
+                {scope.team && <p>{scope.team.name} · {scope.team.unitName}</p>}
+                {canIndicators && panel.data?.sourceThrough && <p className="tabular-nums">Corte observado {panel.data.sourceThrough.split("-").reverse().join("/")}</p>}
+                {canIndicators && panel.data?.cache.status === "HIT" && <p>Agregados em cache</p>}
+              </CardContent>
+            </Card>
+            {shortcuts.length > 0 && <Card className="shadow-none">
+              <PanelHeader icon={ArrowRight} title="Atalhos" />
+              <CardContent className="p-0">
+                <ul className="divide-y">
+                  {shortcuts.map(({ href, icon: Icon, label, note }) => <li key={href}>
+                    <Link to={href} className="flex min-h-11 items-start gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                      <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="min-w-0"><span className="block font-medium text-primary">{label}</span><span className="block text-muted-foreground">{note}</span></span>
+                    </Link>
+                  </li>)}
+                </ul>
+              </CardContent>
+            </Card>}
+          </aside>
         </div>
       </div>
     </div>
+  );
+}
+
+function categoryOf(code: string) {
+  return code.startsWith("CVAT") ? "CVAT" : code.startsWith("B") ? "eSB" : code.startsWith("M") ? "eMulti" : "eSF / eAP";
+}
+
+/** Cabeçalho plano dos blocos do painel: ícone no azul lavado e título; a cor de situação fica para a situação. */
+function PanelHeader({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
+  return (
+    <CardHeader className="flex-row items-center gap-3 space-y-0 border-b p-4">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary" aria-hidden="true">
+        <Icon className="size-5" />
+      </span>
+      <h2 className="text-base font-semibold leading-tight text-foreground">{title}</h2>
+    </CardHeader>
   );
 }

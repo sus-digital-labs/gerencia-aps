@@ -1,8 +1,9 @@
-import React from 'react';
+import type { ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Calendar, Building2, Users, MapPin, RotateCcw } from 'lucide-react';
+import { Calendar, Building2, Users, RotateCcw, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const months = [
   { value: 1, label: 'Janeiro' },
@@ -49,8 +50,25 @@ interface GlobalFiltersProps {
   pecScope?: boolean;
   maxCompetence?: string;
   hidePeriod?: boolean;
+  /** Campos próprios da tela (indicador, meses…) no mesmo cartão de filtros, acima do recorte universal. */
+  children?: ReactNode;
 }
 
+/** Gatilho de filtro: largura da coluna, 44px de toque no celular e nome longo truncado antes da seta. */
+const triggerClass = "w-full gap-2 text-left max-sm:min-h-11 [&>span]:min-w-0 [&>span]:truncate";
+
+function FieldLabel({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />{children}
+    </span>
+  );
+}
+
+/**
+ * Filtros universais (competência, unidade, equipe) em grade: uma coluna no celular, duas no tablet e uma linha no
+ * desktop, com rótulo visível em cada campo. Os nomes acessíveis (Mês, Ano, Unidade, Equipe) seguem iguais aos rótulos.
+ */
 export default function GlobalFilters({
   filters,
   onFilterChange,
@@ -59,57 +77,58 @@ export default function GlobalFilters({
   onReset,
   pecScope = false,
   maxCompetence,
-  hidePeriod = false
+  hidePeriod = false,
+  children,
 }: GlobalFiltersProps) {
-  const handleChange = (key: keyof Filters, value: any) => {
+  const handleChange = (key: keyof Filters, value: Filters[keyof Filters]) => {
     onFilterChange({ ...filters, [key]: value });
   };
 
   return (
-    <Card className="shadow-lg border-0 bg-white/80 backdrop-blur-sm">
-      <CardContent className="p-4">
-        <div className="flex flex-wrap items-center gap-4">
-          {/* Período */}
-          {!hidePeriod && <><div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-gray-400" />
-            <Select
-              value={String(filters.month || new Date().getMonth() + 1)}
-              onValueChange={(v) => handleChange('month', parseInt(v))}
-            >
-              <SelectTrigger aria-label="Mês" className="w-36 bg-white">
-                <SelectValue placeholder="Mês" />
-              </SelectTrigger>
-              <SelectContent>
-                {months.filter(m => !maxCompetence || `${filters.year}-${String(m.value).padStart(2, "0")}` <= maxCompetence).map(m => (
-                  <SelectItem key={m.value} value={String(m.value)}>{m.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(filters.year || currentYear)}
-              onValueChange={(v) => handleChange('year', parseInt(v))}
-            >
-              <SelectTrigger aria-label="Ano" className="w-24 bg-white">
-                <SelectValue placeholder="Ano" />
-              </SelectTrigger>
-              <SelectContent>
-                {years.filter(y => !pecScope || y >= 2025).map(y => (
-                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+    <Card className="shadow-none">
+      <CardContent className="space-y-4 p-4">
+        {children && <div className="border-b pb-4">{children}</div>}
+        <div className={cn("grid grid-cols-1 items-end gap-3 sm:grid-cols-2",
+          hidePeriod ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,1fr)_auto]")}>
+          {!hidePeriod && <fieldset className="min-w-0 space-y-1">
+            <legend className="mb-1"><FieldLabel icon={Calendar}>Competência</FieldLabel></legend>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,6rem)] gap-2">
+              <Select
+                value={String(filters.month || new Date().getMonth() + 1)}
+                onValueChange={(v) => handleChange('month', parseInt(v))}
+              >
+                <SelectTrigger aria-label="Mês" className={triggerClass}>
+                  <SelectValue placeholder="Mês" />
+                </SelectTrigger>
+                <SelectContent>
+                  {months.filter(m => !maxCompetence || `${filters.year}-${String(m.value).padStart(2, "0")}` <= maxCompetence).map(m => (
+                    <SelectItem key={m.value} value={String(m.value)}>{m.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={String(filters.year || currentYear)}
+                onValueChange={(v) => handleChange('year', parseInt(v))}
+              >
+                <SelectTrigger aria-label="Ano" className={cn(triggerClass, "tabular-nums")}>
+                  <SelectValue placeholder="Ano" />
+                </SelectTrigger>
+                <SelectContent>
+                  {years.filter(y => !pecScope || y >= 2025).map(y => (
+                    <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </fieldset>}
 
-          <div className="h-8 w-px bg-gray-200" /></>}
-
-          {/* Unidade */}
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-gray-400" />
+          <div className="min-w-0 space-y-1">
+            <FieldLabel icon={Building2}>Unidade</FieldLabel>
             <Select
               value={filters.unitId || 'all'}
               onValueChange={(v) => handleChange('unitId', v === 'all' ? null : v)}
             >
-              <SelectTrigger aria-label="Unidade" className="w-48 bg-white">
+              <SelectTrigger aria-label="Unidade" className={triggerClass}>
                 <SelectValue placeholder={pecScope ? "Unidade" : "Todas as Unidades"} />
               </SelectTrigger>
               <SelectContent>
@@ -121,14 +140,13 @@ export default function GlobalFilters({
             </Select>
           </div>
 
-          {/* Equipe */}
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-gray-400" />
+          <div className="min-w-0 space-y-1">
+            <FieldLabel icon={Users}>Equipe</FieldLabel>
             <Select
               value={filters.teamId || 'all'}
               onValueChange={(v) => handleChange('teamId', v === 'all' ? null : v)}
             >
-              <SelectTrigger aria-label="Equipe" className="w-48 bg-white">
+              <SelectTrigger aria-label="Equipe" className={triggerClass}>
                 <SelectValue placeholder={pecScope ? "Equipe" : "Todas as Equipes"} />
               </SelectTrigger>
               <SelectContent>
@@ -140,31 +158,11 @@ export default function GlobalFilters({
             </Select>
           </div>
 
-          {/* Microárea */}
-          {!pecScope && <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-gray-400" />
-            <Select
-              value={filters.microarea || 'all'}
-              onValueChange={(v) => handleChange('microarea', v === 'all' ? null : v)}
-            >
-              <SelectTrigger className="w-36 bg-white">
-                <SelectValue placeholder="Microárea" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map(n => (
-                  <SelectItem key={n} value={String(n)}>Microárea {n}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>}
-
-          <div className="flex-1" />
-
-          {/* Reset */}
-          <Button variant="ghost" size="sm" onClick={onReset} className="gap-2 text-gray-500">
-            <RotateCcw className="w-4 h-4" />
-            Limpar Filtros
+          <Button variant="ghost" size="sm" onClick={onReset}
+            className={cn("w-full gap-2 text-muted-foreground max-sm:min-h-11 sm:w-auto sm:justify-self-start lg:justify-self-end",
+              hidePeriod ? "" : "sm:col-span-2 lg:col-span-1")}>
+            <RotateCcw className="size-4" aria-hidden="true" />
+            Limpar filtros
           </Button>
         </div>
       </CardContent>

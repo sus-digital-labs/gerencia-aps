@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { loadTerritory, TerritoryArea } from "../../../backend/local/modules-territory";
 import { formatPecNumber, usePecScope } from "./pec";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { canOpenScreen } from "@shared/rbac-access";
+import { GeographicGrid } from "./geographic-grid";
 import {
   areaLabel, ModuleFrame, ModuleNotice, ModulePanel, ModuleQueryState, ModuleScopeFilters, ModuleStats,
   shortDate, useScopedModule,
@@ -15,57 +18,11 @@ type TerritoryData = Awaited<ReturnType<typeof loadTerritory>>;
 type TerritoryView = "territory" | "microareas" | "remapping" | "smart-remapping";
 
 const views = {
-  territory: { title: "Mapa do Território", path: "/territorio" },
-  microareas: { title: "Microáreas ACS", path: "/territorio/microareas" },
+  territory: { title: "Mapeamento de Território", path: "/territorio" },
+  microareas: { title: "Mapeamento de Microáreas ACS", path: "/territorio/microareas" },
   remapping: { title: "Remapeamento Territorial", path: "/territorio/remapeamento" },
   "smart-remapping": { title: "Remapeamento Inteligente", path: "/territorio/remapeamento-inteligente" },
 } satisfies Record<TerritoryView, { title: string; path: string }>;
-
-function TerritoryMap({ cells }: { cells: TerritoryData["cells"] }) {
-  const [selected, setSelected] = useState<number>();
-  if (!cells.length) {
-    return <p role="status" className="text-sm text-slate-600">Nenhum agrupamento com pelo menos cinco domicílios georreferenciados nesta equipe.</p>;
-  }
-  const width = Math.max(...cells.map(cell => cell.longitude)) - Math.min(...cells.map(cell => cell.longitude)) + 1;
-  const height = Math.max(...cells.map(cell => cell.latitude)) - Math.min(...cells.map(cell => cell.latitude)) + 1;
-  const span = Math.max(width, height) + 1;
-  const west = Math.min(...cells.map(cell => cell.longitude)) - (span - width) / 2;
-  const north = Math.max(...cells.map(cell => cell.latitude)) + (span - height) / 2 + 1;
-  const max = Math.max(...cells.map(cell => cell.dwellings));
-  const shown = cells.reduce((total, cell) => total + cell.dwellings, 0);
-  const current = selected === undefined ? undefined : cells[selected];
-  return (
-    <>
-      <div role="region" aria-label="Mapa em grade de domicílios georreferenciados"
-        className="relative mx-auto aspect-square w-full max-w-[420px] rounded-xl border border-teal-200 bg-teal-50"
-        style={{ backgroundImage: "linear-gradient(#0f766e24 1px, transparent 1px), linear-gradient(90deg, #0f766e24 1px, transparent 1px)", backgroundSize: "10% 10%" }}>
-        <span aria-hidden="true" className="absolute right-3 top-3 rounded bg-white/90 px-2 py-1 text-xs font-semibold text-teal-900">↑ Norte</span>
-        {cells.map((cell, index) => (
-          <button type="button" key={`${cell.latitude}/${cell.longitude}`}
-            className="absolute grid min-h-7 min-w-7 place-items-center rounded-md border border-teal-700 bg-teal-700 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-900 aria-pressed:ring-2 aria-pressed:ring-teal-950 aria-pressed:ring-offset-2"
-            style={{
-              top: `${(north - cell.latitude - 0.5) / span * 100}%`,
-              left: `${(cell.longitude + 0.5 - west) / span * 100}%`,
-              transform: "translate(-50%, -50%)",
-              width: `${Math.min(90 / span, 15)}%`, height: `${Math.min(90 / span, 15)}%`,
-              boxShadow: `inset 0 0 0 50px rgb(20 184 166 / ${0.12 + cell.dwellings / max * 0.17})`,
-            }}
-            aria-label={`Célula ${index + 1}, ${formatPecNumber.format(cell.dwellings)} domicílios`}
-            aria-pressed={selected === index} onClick={() => setSelected(index)}>
-            {formatPecNumber.format(cell.dwellings)}
-          </button>
-        ))}
-      </div>
-      <p role="status" className="text-sm font-medium text-slate-700">
-        {current ? `Célula ${Number(selected) + 1} com ${formatPecNumber.format(current.dwellings)} domicílios.`
-          : `${formatPecNumber.format(shown)} domicílios em ${cells.length} células exibidas.`}
-      </p>
-      <p className="text-xs text-slate-600">
-        Cada célula mede 0,01° de latitude por 0,01° de longitude. O mapa exibe até 250 células com cinco ou mais domicílios cada.
-      </p>
-    </>
-  );
-}
 
 function AreaTable({ areas }: { areas: TerritoryArea[] }) {
   const [area, setArea] = useState("all");
@@ -159,10 +116,10 @@ function Remapping({ areas, smart }: { areas: TerritoryArea[]; smart: boolean })
           {scenario && (
             <Table>
               <TableCaption>Resultado da simulação para {formatPecNumber.format(scenario.people)} pessoas</TableCaption>
-              <TableHeader><TableRow><TableHead>Microárea</TableHead><TableHead>Antes</TableHead><TableHead>Após a simulação</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Microárea</TableHead><TableHead className="text-right">Antes</TableHead><TableHead className="text-right">Após a simulação</TableHead></TableRow></TableHeader>
               <TableBody>
-                <TableRow><TableCell>{areaLabel(scenario.from.area)}</TableCell><TableCell>{scenario.from.people}</TableCell><TableCell>{scenario.from.people - scenario.people}</TableCell></TableRow>
-                <TableRow><TableCell>{areaLabel(scenario.to.area)}</TableCell><TableCell>{scenario.to.people}</TableCell><TableCell>{scenario.to.people + scenario.people}</TableCell></TableRow>
+                <TableRow><TableCell>{areaLabel(scenario.from.area)}</TableCell><TableCell className="text-right tabular-nums">{formatPecNumber.format(scenario.from.people)}</TableCell><TableCell className="text-right tabular-nums">{formatPecNumber.format(scenario.from.people - scenario.people)}</TableCell></TableRow>
+                <TableRow><TableCell>{areaLabel(scenario.to.area)}</TableCell><TableCell className="text-right tabular-nums">{formatPecNumber.format(scenario.to.people)}</TableCell><TableCell className="text-right tabular-nums">{formatPecNumber.format(scenario.to.people + scenario.people)}</TableCell></TableRow>
               </TableBody>
             </Table>
           )}
@@ -175,6 +132,7 @@ function Remapping({ areas, smart }: { areas: TerritoryArea[]; smart: boolean })
 
 export function PecTerritoryPage({ view = "territory" }: { view?: TerritoryView }) {
   const scope = usePecScope();
+  const { user } = useAuth();
   const query = useScopedModule<TerritoryData>("territory", scope, false);
   const data = query.data;
   const totals = data?.areas.reduce((total, row) => ({
@@ -184,9 +142,9 @@ export function PecTerritoryPage({ view = "territory" }: { view?: TerritoryView 
   const remapping = view === "remapping" || view === "smart-remapping";
   const key = `${scope.team?.cnes}/${scope.team?.ine}`;
   return (
-    <ModuleFrame icon={MapPin} theme="territory" title={views[view].title} description="Cadastro territorial atual da unidade e da equipe">
+    <ModuleFrame icon={MapPin} theme={view === "microareas" || view === "smart-remapping" ? view : "territory"} title={views[view].title} description="Cadastro territorial atual da unidade e da equipe">
       <nav className="flex flex-wrap gap-2" aria-label="Páginas do território">
-        {Object.entries(views).map(([id, page]) => (
+        {Object.entries(views).filter(([, page]) => canOpenScreen(user, page.path)).map(([id, page]) => (
           <Button key={id} asChild size="sm" variant={view === id ? "default" : "outline"}>
             <NavLink end to={`${page.path}?${scope.linkParams}`}>{page.title}</NavLink>
           </Button>
@@ -204,7 +162,8 @@ export function PecTerritoryPage({ view = "territory" }: { view?: TerritoryView 
           ]} />
           {view === "territory" && (
             <ModulePanel title="Distribuição geográfica dos domicílios" description="Agrupamentos a partir das coordenadas das fichas vigentes do PEC.">
-              <TerritoryMap key={key} cells={data.cells} />
+              <GeographicGrid key={key} cells={data.cells.map(({ dwellings, ...cell }) => ({ ...cell, count: dwellings }))}
+                label="domicílios" population="domicílios" />
             </ModulePanel>
           )}
           {remapping && <Remapping key={`${key}/${view}`} areas={data.areas} smart={view === "smart-remapping"} />}
@@ -212,7 +171,7 @@ export function PecTerritoryPage({ view = "territory" }: { view?: TerritoryView 
           {view === "microareas" && (
             <ModuleNotice>Limites oficiais, titularidade dos ACS por microárea e edição cartográfica exigem o cadastro territorial homologado pelo município.</ModuleNotice>
           )}
-          <Button asChild variant="outline" size="sm"><Link to={`/nominais?${scope.linkParams}`}>Consultar cadastro da equipe</Link></Button>
+          {canOpenScreen(user, "/vinculo-acompanhamento/cadastro-individual") && <Button asChild variant="outline" size="sm"><Link to={`/vinculo-acompanhamento/cadastro-individual?${scope.linkParams}`}>Consultar cadastro da equipe</Link></Button>}
         </>
       )}
     </ModuleFrame>

@@ -1,52 +1,38 @@
-import React from 'react';
-
 interface IndicatorGaugeProps {
-  value: number;
-  target: number;
+  value: number | null;
+  /** Cor do arco (saturada); o rótulo usa sempre a tinta do texto para manter o contraste. */
+  color?: string;
   size?: number;
+  /** Rótulo no centro do arco. Desligado quando o valor já aparece impresso ao lado (evita dois arredondamentos). */
+  showLabel?: boolean;
 }
 
-export default function IndicatorGauge({ value, target, size = 80 }: IndicatorGaugeProps) {
-  const percentage = Math.min(100, Math.max(0, value));
+export default function IndicatorGauge({ value, color, size = 80, showLabel = true }: IndicatorGaugeProps) {
+  const percentage = Math.min(100, Math.max(0, value ?? 0));
   const radius = size / 2 - 8;
   const circumference = radius * Math.PI;
-  const strokeDashoffset = circumference - (percentage / 100) * circumference;
-  
-  const getColor = () => {
-    if (value >= target) return '#10b981';
-    if (value >= target * 0.7) return '#f59e0b';
-    return '#ef4444';
-  };
+  const arc = `M ${8} ${size / 2} A ${radius} ${radius} 0 0 1 ${size - 8} ${size / 2}`;
 
   return (
     <div className="relative" style={{ width: size, height: size / 2 + 10 }}>
-      <svg width={size} height={size / 2 + 10} className="transform -rotate-0">
-        <path
-          d={`M ${8} ${size / 2} A ${radius} ${radius} 0 0 1 ${size - 8} ${size / 2}`}
+      <svg width={size} height={size / 2 + 10}>
+        <path d={arc} fill="none" stroke="var(--border)" strokeWidth="8" strokeLinecap="round" />
+        {value !== null && <path
+          d={arc}
           fill="none"
-          stroke="#e5e7eb"
-          strokeWidth="8"
-          strokeLinecap="round"
-        />
-        <path
-          d={`M ${8} ${size / 2} A ${radius} ${radius} 0 0 1 ${size - 8} ${size / 2}`}
-          fill="none"
-          stroke={getColor()}
+          stroke={color ?? "var(--primary)"}
           strokeWidth="8"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={circumference - (percentage / 100) * circumference}
-          className="transition-all duration-1000 ease-out"
-        />
+          className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-700 motion-safe:ease-out"
+        />}
       </svg>
-      <div 
-        className="absolute inset-0 flex items-end justify-center pb-1"
-        style={{ fontSize: size / 5 }}
-      >
-        <span className="font-bold" style={{ color: getColor() }}>
-          {value.toFixed(0)}%
+      {showLabel && <div className="absolute inset-0 flex items-end justify-center pb-1" style={{ fontSize: size / 5 }}>
+        <span className={`font-bold tabular-nums ${value === null ? "text-muted-foreground" : "text-foreground"}`}>
+          {value === null ? "—" : `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(value)}%`}
         </span>
-      </div>
+      </div>}
     </div>
   );
 }

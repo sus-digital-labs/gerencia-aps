@@ -9,7 +9,7 @@ periods AS (
   FROM unnest($3::text[]) AS months(month)
 ), candidates AS (
   SELECT DISTINCT co_cidadao AS person FROM ta_cidadao_vinculacao_equipe
-  WHERE nu_cnes = $1 AND nu_ine = $2
+  WHERE nu_cnes = $1 AND nu_ine = $2 /*person*/
 ), audited_links AS (
   SELECT DISTINCT ON (p.month, h.co_cidadao)
     p.*, h.co_cidadao AS person, h.nu_cnes, h.nu_ine, h.co_unico_cadastro_individual,
@@ -38,6 +38,7 @@ periods AS (
   SELECT * FROM identified_links WHERE same_document = 1
 ), individual_forms AS (
   SELECT l.month, l.person, max(f.co_dim_tempo) AS recorded,
+    max(nullif(btrim(f.nu_micro_area), '')) AS micro_area,
     CASE WHEN count(DISTINCT lead.co_cidadao) = 1 THEN min(lead.co_cidadao) END AS family_leader
   FROM eligible l
   JOIN tb_fat_cad_individual f ON f.nu_uuid_ficha = l.co_unico_cadastro_individual
@@ -69,7 +70,7 @@ periods AS (
     AND coalesce(upper(btrim(d.nu_micro_area)), '') <> 'FA'
   GROUP BY i.month, i.person
 ), roster AS (
-  SELECT l.*, i.recorded AS individual, h.recorded AS household,
+  SELECT l.*, i.recorded AS individual, h.recorded AS household, i.micro_area,
     l.birth > (l.end_at - interval '1 day') - interval '5 years'
       OR l.birth <= (l.end_at - interval '1 day') - interval '60 years' AS demographic
   FROM eligible l LEFT JOIN individual_forms i USING (month,person) LEFT JOIN household_forms h USING (month,person)
@@ -156,9 +157,25 @@ team_id AS (
   FROM deduplicated_contacts GROUP BY month,person HAVING count(*) >= 2 AND bool_or(care)
 )`;
 
-export function territorialCtes(withContacts: boolean) {
-  return withContacts ? `${population},${contacts}` : population;
+/**
+ * CTEs do CVAT. `personParam` (por exemplo "$5") restringe a população a uma pessoa: o detalhe de uma linha roda o
+ * mesmo cálculo da lista, só que para um cidadão, e por isso fica barato mesmo com os contatos.
+ */
+export function territorialCtes(withContacts: boolean, personParam?: string) {
+  const base = personParam ? population.replace("/*person*/", `AND co_cidadao = ${personParam}::bigint`) : population;
+  return withContacts ? `${base},${contacts}` : base;
 }
+
+/** Contatos válidos do acompanhamento (CVAT4) por tipo de registro, já no escopo da equipe e da competência. */
+export const contactsByModelSql = `contacts_by_model AS (
+  SELECT f.model, count(DISTINCT (f.day, f.form, f.item))::int AS contacts, max(f.day) AS last_day, bool_or(f.care) AS care
+  FROM facts f
+  JOIN roster l ON l.person = f.person AND f.day >= l.contact_start AND f.day < l.end_key AND l.individual >= l.renewal_start
+  JOIN tb_dim_equipe e ON e.co_seq_dim_equipe = f.team
+  JOIN tb_dim_unidade_saude u ON u.co_seq_dim_unidade_saude = f.unit
+  JOIN providers scope ON scope.month = l.month AND scope.ine = e.nu_ine AND scope.cnes = u.nu_cnes
+  GROUP BY f.model
+)`;
 
 export function territorialAggregateSql(withContacts: boolean) {
   const tracking = withContacts ? `COUNT(t.person)::int AS tracked,

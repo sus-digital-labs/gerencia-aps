@@ -3,10 +3,11 @@ import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { json, Router, type ErrorRequestHandler, type Request, type RequestHandler } from "express";
 import { ZodError } from "zod";
 import {
-  acsRankingSchema, acsScopeSchema, acsTasksSchema, acsTimelineSchema,
-  loadAcsDirectory, loadAcsOverview, loadAcsRanking, loadAcsTimeline,
+  acsMapSchema, acsRankingSchema, acsScopeSchema, acsTasksSchema, acsTimelineSchema,
+  loadAcsDirectory, loadAcsMap, loadAcsOverview, loadAcsRanking, loadAcsTimeline,
 } from "./acs-visits";
 import { acsTaskUpdateSchema, loadAcsTasks, updateAcsTask } from "./acs-tasks";
+import { acsGoalCreateSchema, createAcsGoal, deleteAcsGoal, loadAcsGoals } from "./acs-goals";
 
 function endpoint(load: (req: Request) => unknown | Promise<unknown>): RequestHandler {
   return async (req, res) => {
@@ -24,13 +25,62 @@ function endpoint(load: (req: Request) => unknown | Promise<unknown>): RequestHa
   };
 }
 
-export function acsRouter(sameOrigin: (req: Request) => boolean) {
+export function acsRouter(sameOrigin: (req: Request) => boolean, userUnits: (req: Request) => string[] | null) {
   const router = Router();
-  router.get("/directory", endpoint(loadAcsDirectory));
+  router.get("/directory", endpoint(async req => {
+    const directory = await loadAcsDirectory();
+    const units = userUnits(req);
+    const cnes = units?.length === 1 ? units[0] : null;
+    return { ...directory, defaultMonth: units ? directory.today.slice(0, 7) : directory.defaultMonth,
+      userCnes: cnes, defaultCnes: units?.[0] ?? null, restricted: units !== null,
+      teams: units ? directory.teams.filter(team => units.includes(team.cnes)) : directory.teams };
+  }));
   router.get("/overview", endpoint(req => loadAcsOverview(acsScopeSchema.parse(req.query))));
+  router.get("/map", endpoint(req => loadAcsMap(acsMapSchema.parse(req.query))));
   router.get("/ranking", endpoint(req => loadAcsRanking(acsRankingSchema.parse(req.query))));
   router.get("/timeline", endpoint(req => loadAcsTimeline(acsTimelineSchema.parse(req.query))));
   router.get("/tasks", endpoint(req => loadAcsTasks(acsTasksSchema.parse(req.query))));
+  router.get("/goals", endpoint(req => loadAcsGoals(acsScopeSchema.parse(req.query))));
+  router.post("/goals", (req, res, next) => {
+    if (!sameOrigin(req) || !req.is("application/json")) {
+      res.status(403).json({ message: "Abra a Gestão ACS para salvar metas." });
+      return;
+    }
+    next();
+  }, json({ limit: "4kb" }), async (req, res) => {
+    try {
+      const created = await createAcsGoal(acsGoalCreateSchema.parse(req.body));
+      res.status(201).json(created);
+    } catch (error) {
+      if (error instanceof ZodError) {
+        res.status(400).json({ message: "Confira os campos da meta de ACS." });
+      } else if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+        res.status(getHTTPStatusCodeFromError(error)).json({ message: error.message });
+      } else {
+        res.status(503).json({ message: "Não foi possível salvar a meta de ACS." });
+      }
+    }
+  });
+  router.delete("/goals/:id", async (req, res) => {
+    if (!sameOrigin(req)) {
+      res.status(403).json({ message: "Abra a Gestão ACS para excluir metas." });
+      return;
+    }
+    if (!/^[0-9a-f]{16}$/.test(req.params.id)) {
+      res.status(400).json({ message: "Identificador de meta inválido." });
+      return;
+    }
+    try {
+      await deleteAcsGoal(req.params.id);
+      res.status(204).end();
+    } catch (error) {
+      if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+        res.status(getHTTPStatusCodeFromError(error)).json({ message: error.message });
+      } else {
+        res.status(503).json({ message: "Não foi possível excluir a meta de ACS." });
+      }
+    }
+  });
   router.post("/tasks/status", (req, res, next) => {
     if (!sameOrigin(req) || !req.is("application/json")) {
       res.status(403).json({ message: "Abra a Gestão ACS para alterar uma tarefa." });

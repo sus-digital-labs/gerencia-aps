@@ -9,7 +9,7 @@ import { apsCompetenceSchema, loadIndicators } from "./indicators";
 import { queryPEC } from "./pec-db";
 import { listPecTeams, type PecTeam } from "./pec-directory";
 import {
-  bpaSections, immunizationSection, incidenceSection, productionGroups, productionSections, rasSections,
+  ageGroupIds, ageGroups, bpaSections, immunizationSection, incidenceSection, productionGroups, productionSections, rasSections,
   reportSectionSql, visitSection, type ReportColumn, type ReportRow, type SqlReportSection,
 } from "./reports-sql";
 
@@ -30,7 +30,7 @@ export type ReportSection = {
 };
 
 const scopeSchema = z.object({ cnes: cnesSchema, ine: ineSchema.optional(), month: apsCompetenceSchema });
-const production = scopeSchema.extend({ groupBy: z.enum(productionGroups).default("total") }).strict();
+const production = scopeSchema.extend({ groupBy: z.enum(productionGroups).default("total"), faixaEtaria: z.enum(ageGroupIds).optional() }).strict();
 const immunization = scopeSchema.extend({ groupBy: z.enum(["dose", "dia"]).default("dose") }).strict();
 const fixedScope = scopeSchema.strict();
 const diagnosis = scopeSchema.extend({ source: z.enum(["cid", "ciap"]).default("cid") }).strict();
@@ -54,7 +54,10 @@ function pendingSection(id: string, title: string, source: string, reason: strin
 
 function planProduction(query: unknown): ReportPlan {
   const input = production.parse(query);
-  return { scope: input, sections: productionSections(input.groupBy), notes: [
+  const age = input.faixaEtaria ? [
+    `Filtro de faixa etária: ${ageGroups[input.faixaEtaria].label}, pela idade na data do atendimento. Só atendimentos individuais e odontológicos guardam a data de nascimento no PEC; visitas, procedimentos, atividades coletivas e vacinação ficam fora deste filtro.`,
+  ] : [];
+  return { scope: input, sections: productionSections(input.groupBy, input.faixaEtaria), notes: [...age,
     "Produção atribuída ao CNES e ao INE registrados no fato. Atendimentos individuais e odontológicos usam a atribuição principal.",
     "Cada seção conta registros do seu modelo. A mesma ação pode aparecer em modelos diferentes. As contagens devem ser lidas por seção.",
     "Na vacinação, a competência segue a data da aplicação. A contagem exclui transcrições e aplicações no exterior.",
@@ -169,15 +172,21 @@ async function readSections(specs: SqlReportSection[], scope: ReportScope) {
   const available = await readRelationAccess(specs);
   const today = todayAtPec();
   const params = [scope.cnes, scope.ine ?? null, dayKey(scope.month), dayKey(shiftApsCompetence(scope.month, 1)), dayKey(today)];
-  const results: ReportSection[] = [];
-
-  for (const spec of specs) {
+  // Seções independentes rodam duas por vez (o PEC tem 3 vagas para o servidor todo), na ordem original do relatório.
+  const results: ReportSection[] = new Array(specs.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (nextIndex < specs.length) {
+      const index = nextIndex++;
+      results[index] = await readSection(specs[index]);
+    }
+  }
+  async function readSection(spec: SqlReportSection): Promise<ReportSection> {
     const base = { id: spec.id, title: spec.title, source: spec.relation, columns: spec.columns };
     const missing = spec.requires.filter(relation => !available.has(relation));
     if (missing.length) {
-      results.push({ ...pendingSection(spec.id, spec.title, spec.relation,
-        `Relações PEC indisponíveis para leitura (${missing.join(", ")}).`), columns: spec.columns });
-      continue;
+      return { ...pendingSection(spec.id, spec.title, spec.relation,
+        `Relações PEC indisponíveis para leitura (${missing.join(", ")}).`), columns: spec.columns };
     }
     try {
       const records = await queryPEC<{ data: ReportRow | null; firstObserved: string | null; lastObserved: string | null }>(reportSectionSql(spec), params);
@@ -197,12 +206,13 @@ async function readSections(specs: SqlReportSection[], scope: ReportScope) {
         status = "PARTIAL";
         reason = open ? "A competência ainda está aberta." : "O último registro observado na origem é anterior ao encerramento da competência.";
       }
-      results.push({ ...base, status, reason, rows, firstObserved, lastObserved });
+      return { ...base, status, reason, rows, firstObserved, lastObserved };
     } catch (error) {
       if (!(error instanceof TRPCError) || !["SERVICE_UNAVAILABLE", "TOO_MANY_REQUESTS"].includes(error.code)) throw error;
-      results.push({ ...base, status: "API_UNAVAILABLE", reason: error.message, rows: [], firstObserved: null, lastObserved: null });
+      return { ...base, status: "API_UNAVAILABLE", reason: error.message, rows: [], firstObserved: null, lastObserved: null };
     }
   }
+  await Promise.all([worker(), worker()]);
   return results;
 }
 
@@ -227,7 +237,7 @@ function indicatorRow(team: PecTeam, month: string, result?: HistoryItem): Repor
   if (result?.status === "READY") {
     if (result.limitation) evidence.push(result.limitation);
     if (result.source === "COMPLEMENTO") evidence.push("Inclui complementos locais da regra Brasil 360.");
-    return { period: month, team: team.name, ine: team.ine, value: result.value, unit: indicatorUnits[result.unit],
+    return { period: month, team: team.name, ine: team.ine, value: result.value, unit: indicatorUnits[result.unit], concept: result.concept ?? null,
       numerator: result.numerator, denominator: result.denominator, assessment: indicatorStatuses[level], detail: evidence.join(" · ") || null };
   }
   if (result) evidence.unshift(result.reason);

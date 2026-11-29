@@ -140,15 +140,16 @@ export async function loadPecQuality(
 }
 
 export async function loadIndicatorContributions(input: PecTeamScope & {
-  code: LocalQualityCode; month: string; page: number; pageSize: number; currentMonth: string;
+  code: LocalQualityCode; month: string; page: number; pageSize: number; currentMonth: string; search?: string; area?: string;
 }) {
-  const primary = input.code === "C1";
+  const code = input.code;
+  const primary = code === "C1";
   const params: unknown[] = [
     ...sourceParams(input, input.month, input.month, input.currentMonth, primary),
     competenceEnd(input.month), input.pageSize + 1, (input.page - 1) * input.pageSize,
+    input.search || null, input.area || null,
   ];
-  if (input.code !== "C1") {
-    const code = input.code;
+  if (code !== "C1") {
     params.push(JSON.stringify(dentalCbos.map(cbo => {
       const rule = dentalCriteria(code, cbo);
       return { cbo, numerator: Array.from(rule.numerator), denominator: Array.from(rule.denominator) };
@@ -160,24 +161,36 @@ export async function loadIndicatorContributions(input: PecTeamScope & {
       SELECT d.person, coalesce(sum(d.quantity) FILTER (WHERE r.numerator ? d.procedure), 0) AS numerator,
         sum(d.quantity) AS denominator
       FROM deduplicated d
-      JOIN jsonb_to_recordset($10::jsonb) AS r(cbo text, numerator jsonb, denominator jsonb) ON r.cbo = d.cbo
+      JOIN jsonb_to_recordset($12::jsonb) AS r(cbo text, numerator jsonb, denominator jsonb) ON r.cbo = d.cbo
       WHERE d.valid AND r.denominator ? d.procedure GROUP BY d.person`;
 
   const unresolvedDemand = primary
     ? "EXISTS (SELECT 1 FROM deduplicated WHERE demand_unresolved)" : "false";
   const rows = await queryPEC<{
-    cutoff: string | null; demand_unresolved: boolean; name: string | null; numerator: string; denominator: string;
+    cutoff: string | null; demand_unresolved: boolean; total: number | null;
+    name: string | null; numerator: string; denominator: string;
+    birth_date: string | null; mother_name: string | null; micro_area: string | null;
   }>(`
     WITH ${primary ? c1Facts : dentalFacts}, metadata AS (
       SELECT (SELECT cutoff FROM coverage) AS cutoff, ${unresolvedDemand} AS demand_unresolved
-    ), contributions AS (${contributions}), page_rows AS (
-      SELECT COALESCE(NULLIF(btrim(p.no_social), ''), btrim(p.no_cidadao)) AS name, c.person, c.numerator, c.denominator
+    ), contributions AS (${contributions}), filtered AS (
+      SELECT COALESCE(NULLIF(btrim(p.no_social), ''), btrim(p.no_cidadao)) AS name,
+        c.person, c.numerator, c.denominator,
+        p.dt_nascimento::date::text AS birth_date,
+        nullif(btrim(p.no_mae), '') AS mother_name,
+        nullif(btrim(p.nu_micro_area), '') AS micro_area
       FROM contributions c JOIN tb_cidadao p ON p.co_seq_cidadao = c.person
       WHERE EXISTS (SELECT 1 FROM metadata WHERE cutoff >= $7 AND NOT demand_unresolved)
-      ORDER BY name, c.person LIMIT $8 OFFSET $9
+        AND ($10::text IS NULL OR strpos(lower(coalesce(p.no_social,'') || ' ' || coalesce(p.no_cidadao,'') || ' ' || coalesce(p.no_mae,'')), lower($10)) > 0)
+        AND ($11::text IS NULL OR COALESCE(NULLIF(btrim(p.nu_micro_area), ''), 'unknown') = $11)
+    ), total_count AS (
+      SELECT count(*)::int AS total FROM filtered
+    ), page_rows AS (
+      SELECT * FROM filtered ORDER BY name, person LIMIT $8 OFFSET $9
     )
-    SELECT metadata.cutoff, metadata.demand_unresolved, page_rows.name, page_rows.numerator, page_rows.denominator
-    FROM metadata LEFT JOIN page_rows ON true
+    SELECT metadata.cutoff, metadata.demand_unresolved, total_count.total, page_rows.name, page_rows.numerator, page_rows.denominator,
+      page_rows.birth_date, page_rows.mother_name, page_rows.micro_area
+    FROM metadata CROSS JOIN total_count LEFT JOIN page_rows ON true
     ORDER BY page_rows.name, page_rows.person`, params);
 
   if (rows[0]?.demand_unresolved) {
@@ -185,13 +198,19 @@ export async function loadIndicatorContributions(input: PecTeamScope & {
   }
 
   const people = rows.flatMap(row => row.name === null ? [] : [{
-    name: row.name, numerator: Number(row.numerator), denominator: Number(row.denominator),
+    name: row.name,
+    numerator: Number(row.numerator),
+    denominator: Number(row.denominator),
+    birthDate: row.birth_date,
+    motherName: row.mother_name,
+    microArea: row.micro_area,
   }]);
 
   return {
     sourceThrough: rows[0]?.cutoff ?? null,
     rows: people.slice(0, input.pageSize),
     page: input.page,
+    total: Number(rows[0]?.total ?? 0),
     hasNextPage: input.page < 500 && people.length > input.pageSize,
   };
 }

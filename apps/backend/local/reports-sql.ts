@@ -81,7 +81,23 @@ function productionSection(fact: Fact, group: ProductionGroup, filter = "") {
     ${selected.groupBy}`, selected.joinCbo ? ["tb_dim_cbo"] : []);
 }
 
-export function productionSections(group: ProductionGroup) {
+/** Faixas etárias da produção, pela idade na data do atendimento (anos completos). */
+export const ageGroups = {
+  crianca: { label: "Crianças (0 a 11 anos)", min: 0, max: 11 },
+  adolescente: { label: "Adolescentes (12 a 17 anos)", min: 12, max: 17 },
+  adulto: { label: "Adultos (18 a 59 anos)", min: 18, max: 59 },
+  idoso: { label: "Pessoas idosas (60 anos ou mais)", min: 60, max: 150 },
+} as const;
+export type AgeGroup = keyof typeof ageGroups;
+export const ageGroupIds = Object.keys(ageGroups) as [AgeGroup, ...AgeGroup[]];
+
+export function productionSections(group: ProductionGroup, ageGroup?: AgeGroup) {
+  if (ageGroup) {
+    // Só os atendimentos individuais e odontológicos guardam a data de nascimento no fato; a idade é a da data do registro.
+    const { min, max } = ageGroups[ageGroup];
+    const filter = `AND f.dt_nascimento IS NOT NULL AND date_part('year', age(t.dt_registro, f.dt_nascimento)) BETWEEN ${min} AND ${max}`;
+    return encounters.map(fact => productionSection(fact, group, filter));
+  }
   return [...encounters, visits, procedures, dentalProcedures, collective].map(fact => productionSection(fact, group))
     .concat(productionSection(vaccines, group, `AND ${vaccineApplication}`));
 }

@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { detached } from "./request-context";
 
 export class AggregateCache<Value> {
   private readonly entries = new Map<string, { value: Value; expiresAt: number }>();
@@ -7,7 +8,8 @@ export class AggregateCache<Value> {
   constructor(
     private readonly ttlMs: number,
     private readonly capacity: number,
-    private readonly maxPending = 2,
+    // Cálculos diferentes ao mesmo tempo por cache (SUS_CACHE_MAX_PENDING, padrão 6); a fila do PEC faz o resto.
+    private readonly maxPending = Math.min(12, Math.max(1, Number.parseInt(process.env.SUS_CACHE_MAX_PENDING ?? "6", 10) || 6)),
   ) {}
 
   async read(key: string, load: () => Promise<Value>, cacheable: (value: Value) => boolean = () => true) {
@@ -26,7 +28,8 @@ export class AggregateCache<Value> {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Aguarde a conclusão das consultas em andamento." });
     }
 
-    const started = Promise.resolve().then(load);
+    // O cálculo é compartilhado: roda fora do contexto da requisição para não ser cancelado se um dos clientes sair.
+    const started = detached(() => Promise.resolve().then(load));
     this.pending.set(key, started);
     try {
       const value = await started;

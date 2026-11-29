@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { currentApsCompetence, firstApsCompetence, shiftApsCompetence } from "@shared/aps-competence";
 import { pecTeamScopeSchema } from "@shared/pec-scope";
 import { AggregateCache } from "./cache";
@@ -22,10 +23,12 @@ export const acsScopeSchema = pecTeamScopeSchema.extend({
     .refine(month => month >= firstApsCompetence && month <= currentApsCompetence()),
 });
 export const acsRankingSchema = acsScopeSchema.extend({ area, cbo });
-export const acsTimelineSchema = acsRankingSchema.extend({
+export const acsMapSchema = acsRankingSchema.extend({ professional });
+export const acsTimelineSchema = acsScopeSchema.partial({ cnes: true, ine: true }).extend({
+  area, cbo, search: z.string().trim().max(100).optional(),
   page, professional, outcome,
   day: z.iso.date().optional(),
-}).refine(input => !input.day || input.day.startsWith(`${input.month}-`) && input.day <= acsToday());
+}).refine(input => !input.ine || Boolean(input.cnes)).refine(input => !input.day || input.day.startsWith(`${input.month}-`) && input.day <= acsToday());
 export const acsTasksSchema = acsScopeSchema.extend({
   area, page, status: z.enum(["all", "open", "completed"]).default("open"),
 });
@@ -87,7 +90,7 @@ export const acsMicroareaSql = (value: string) =>
   `CASE WHEN upper(btrim(${value})) ~ '^([0-9]{2}|FA)$' THEN upper(btrim(${value})) ELSE 'unknown' END`;
 
 // A ficha pode conter várias visitas. A chave do fato é a unidade de contagem.
-function visitSql(detail = "") {
+function visitSql(detail = "", general = false) {
   return `visits AS (
     SELECT v.co_seq_fat_visita_domiciliar AS id, v.co_dim_tempo AS day,
       ${professionalKey("p")} AS actor,
@@ -97,12 +100,13 @@ function visitSql(detail = "") {
       CASE WHEN d.nu_identificador IN ('1','2','3') THEN d.nu_identificador ELSE 'unknown' END AS outcome
       ${detail}
     FROM tb_fat_visita_domiciliar v
-    JOIN tb_dim_unidade_saude u ON u.co_seq_dim_unidade_saude=v.co_dim_unidade_saude AND u.nu_cnes=$1
-    JOIN tb_dim_equipe e ON e.co_seq_dim_equipe=v.co_dim_equipe AND e.nu_ine=$2
+    JOIN tb_dim_unidade_saude u ON u.co_seq_dim_unidade_saude=v.co_dim_unidade_saude AND ${general ? "($1::text IS NULL OR u.nu_cnes=$1)" : "u.nu_cnes=$1"}
+    JOIN tb_dim_equipe e ON e.co_seq_dim_equipe=v.co_dim_equipe AND ${general ? "($2::text IS NULL OR e.nu_ine=$2)" : "e.nu_ine=$2"}
     JOIN tb_dim_cbo c ON c.co_seq_dim_cbo=v.co_dim_cbo AND c.nu_cbo IN ${acsCboSql}
     LEFT JOIN tb_dim_profissional p ON p.co_seq_dim_profissional=v.co_dim_profissional
     LEFT JOIN tb_dim_desfecho_visita d ON d.co_seq_dim_desfecho_visita=v.co_dim_desfecho_visita
     WHERE v.co_dim_tempo BETWEEN $3 AND $4
+      ${general ? "AND EXISTS (SELECT 1 FROM tb_equipe active_team JOIN tb_unidade_saude active_unit ON active_unit.co_seq_unidade_saude=active_team.co_unidade_saude WHERE active_team.nu_ine=e.nu_ine AND active_unit.nu_cnes=u.nu_cnes AND active_team.st_ativo::text IN ('1','true') AND active_unit.st_ativo::text IN ('1','true'))" : ""}
   )`;
 }
 
@@ -216,12 +220,28 @@ export async function loadAcsRanking(input: AcsRanking) {
 type TimelineRow = {
   day: string; name: string | null; citizen: string | null;
   cbo: string; outcome: string; area: string; reasons: string[];
+  propertyType: string | null; glucoseType: string | null;
+  id: string; shift: string | null; cnes: string; ine: string;
+  unit: string | null; team: string | null; cpf: string | null; cns: string | null;
+  birth: string | null; responsible: string | null;
+  responsibleCpf: string | null; responsibleCns: string | null;
+  details: Record<string, string | number | null>;
+
 };
 export async function loadAcsTimeline(input: AcsTimeline) {
-  const period = await acsPeriod(input);
+  const teams = await listPecTeams();
+  if (input.cnes && !teams.some(team => team.cnes === input.cnes && (!input.ine || team.ine === input.ine))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Selecione uma unidade e equipe ativas." });
+  }
+  const today = acsToday();
+  const periodStart = `${input.month}-01`;
+  const periodEnd = new Date(Date.parse(`${shiftApsCompetence(input.month, 1)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const period = { periodStart, periodEnd, asOf: periodEnd < today ? periodEnd : today };
   const rows = await queryPEC<TimelineRow>(`
     WITH ${visitSql(`
       , v.co_fat_cidadao_pec AS citizen_key,
+      u.nu_cnes AS cnes, e.nu_ine AS ine, to_jsonb(v) AS detail,
+      (SELECT ds_turno FROM tb_dim_turno WHERE co_seq_dim_turno=(to_jsonb(v)->>'co_dim_turno')::bigint) AS shift,
       array_remove(ARRAY[
         CASE WHEN v.st_mot_vis_cad_att=1 THEN 'Cadastro ou atualização' END,
         CASE WHEN v.st_mot_vis_visita_periodica=1 THEN 'Visita periódica' END,
@@ -233,21 +253,59 @@ export async function loadAcsTimeline(input: AcsTimeline) {
         CASE WHEN v.st_mot_vis_orintacao_prevncao=1 THEN 'Orientação ou prevenção' END,
         CASE WHEN v.st_mot_vis_outros=1 THEN 'Outros' END
       ], NULL) AS reasons
-    `)}, ${filteredVisits}, batch AS (
+    `, true)}, ${filteredVisits}, batch AS (
       SELECT * FROM filtered
       WHERE ($7::bigint IS NULL OR actor=(
         SELECT ${professionalKey("p")} FROM tb_dim_profissional p WHERE p.co_seq_dim_profissional=$7))
         AND ($8::bigint IS NULL OR day=$8)
         AND ($9::text IS NULL OR outcome=$9)
+        AND ($12::text IS NULL OR EXISTS (
+          SELECT 1 FROM tb_fat_cidadao_pec fp JOIN tb_cidadao cp ON cp.co_seq_cidadao=fp.co_cidadao
+          WHERE fp.co_seq_fat_cidadao_pec=filtered.citizen_key AND cp.st_ativo_para_exibicao=1
+            AND (strpos(lower(coalesce(cp.no_cidadao,'') || ' ' || coalesce(cp.no_social,'')),lower($12))>0
+              OR strpos(coalesce(cp.nu_cpf,''),$12)>0 OR strpos(coalesce(cp.nu_cns,''),$12)>0)
+        ))
       ORDER BY day DESC, id DESC
       LIMIT $10 OFFSET $11
     )
-    SELECT ${dateSql("b.day")} AS day, b.name, b.cbo, b.outcome, b.area, b.reasons,
+    SELECT b.id::text, b.shift, b.cnes, b.ine,
+      (SELECT ds_tipo_imovel FROM tb_dim_tipo_imovel WHERE co_seq_dim_tipo_imovel=(b.detail->>'co_dim_tipo_imovel')::bigint) AS "propertyType",
+      (SELECT ds_tipo_glicemia FROM tb_dim_tipo_glicemia WHERE co_seq_dim_tipo_glicemia=(b.detail->>'co_dim_tipo_glicemia')::bigint) AS "glucoseType",
+      (SELECT no_unidade_saude FROM tb_unidade_saude WHERE nu_cnes=b.cnes AND st_ativo::text IN ('1','true') LIMIT 1) AS unit,
+      (SELECT no_equipe FROM tb_equipe WHERE nu_ine=b.ine AND st_ativo::text IN ('1','true') LIMIT 1) AS team,
+      coalesce(nullif(btrim(c.nu_cpf),''), nullif(btrim(b.detail->>'nu_cpf_cidadao'),'')) AS cpf,
+      coalesce(nullif(btrim(c.nu_cns),''), nullif(btrim(b.detail->>'nu_cns'),'')) AS cns,
+      c.dt_nascimento::date::text AS birth,
+      to_jsonb(c)->>'no_responsavel' AS responsible,
+      to_jsonb(c)->>'nu_cpf_responsavel' AS "responsibleCpf",
+      to_jsonb(c)->>'nu_cns_responsavel' AS "responsibleCns",
+      (SELECT coalesce(jsonb_object_agg(key,value),'{}'::jsonb) FROM jsonb_each(b.detail)
+        WHERE key LIKE 'st_%' OR key IN ('nu_peso','nu_altura','nu_medicao_pressao_arterial',
+          'nu_medicao_temperatura','nu_medicao_glicemia','nu_prontuario')) AS details,
+      ${dateSql("b.day")} AS day, b.name, b.cbo, b.outcome, b.area, b.reasons,
       coalesce(nullif(btrim(c.no_social),''), nullif(btrim(c.no_cidadao),'')) AS citizen
     FROM batch b LEFT JOIN tb_fat_cidadao_pec p ON p.co_seq_fat_cidadao_pec=b.citizen_key
     LEFT JOIN tb_cidadao c ON c.co_seq_cidadao=p.co_cidadao AND c.st_ativo_para_exibicao=1
     ORDER BY b.day DESC, b.id DESC
-  `, [...filterValues(input, period), input.professional ?? null, input.day ? acsDateKey(input.day) : null,
-    input.outcome ?? null, acsPageSize + 1, (input.page - 1) * acsPageSize]);
+  `, [input.cnes ?? null, input.ine ?? null, acsDateKey(periodStart), acsDateKey(period.asOf),
+    input.area ?? null, input.cbo ?? null, input.professional ?? null, input.day ? acsDateKey(input.day) : null,
+    input.outcome ?? null, acsPageSize + 1, (input.page - 1) * acsPageSize, input.search || null]);
   return { rows: rows.slice(0, acsPageSize), page: input.page, hasNextPage: input.page < 999 && rows.length > acsPageSize, period };
+}
+
+export async function loadAcsMap(input: z.infer<typeof acsMapSchema>) {
+  const period = await acsPeriod(input);
+  const cells = await queryPEC<{ latitude: number; longitude: number; count: number }>(`
+    WITH ${visitSql(", v.nu_latitude AS latitude, v.nu_longitude AS longitude, v.co_fat_cidadao_pec AS citizen_key")},
+    ${filteredVisits}
+    SELECT floor(v.latitude * 100)::int AS latitude, floor(v.longitude * 100)::int AS longitude,
+      count(*)::int AS count
+    FROM filtered v JOIN tb_fat_cidadao_pec p ON p.co_seq_fat_cidadao_pec=v.citizen_key
+    WHERE v.latitude BETWEEN -35 AND 6 AND v.longitude BETWEEN -74 AND -28
+      AND ($7::bigint IS NULL OR v.actor=(
+        SELECT ${professionalKey("p")} FROM tb_dim_profissional p WHERE p.co_seq_dim_profissional=$7))
+    GROUP BY 1, 2 HAVING count(DISTINCT p.co_cidadao) >= 5
+    ORDER BY count DESC, latitude, longitude LIMIT 250
+  `, [...filterValues(input, period), input.professional ?? null]);
+  return { cells, period };
 }

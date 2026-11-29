@@ -1,8 +1,11 @@
+import { useAuth } from "@/_core/hooks/useAuth";
+import { LocalUsers } from "./users";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Server, Trophy } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { firstApsCompetence, shiftApsCompetence } from "@shared/aps-competence";
 import { INDICATOR_NAMES, QUALITY_APS_CODES } from "@shared/aps-indicators";
+import { hasPermission } from "@/lib/access";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,22 +95,27 @@ export function PecGamificationPage() {
 }
 
 export function PecSettingsPage() {
+  const { user } = useAuth();
+  // A rota de configurações, a conexão PEC e as integrações são do superadmin; os demais perfis veem o próprio acesso.
+  const superadmin = user?.role === "admin";
+  const canManageUsers = hasPermission(user, "admin:users");
   const query = useQuery({
     queryKey: ["pec-module", "settings"],
     queryFn: ({ signal }) => pecJson<SettingsData>("settings", undefined, signal),
+    enabled: superadmin,
     staleTime: 15_000,
     retry: false,
   });
   const data = query.data;
   return (
     <ModuleFrame title="Configurações" description="Acesso, conexão e integrações do perfil local" icon={Server} theme="system">
-      <Tabs defaultValue="connection">
+      <Tabs key={superadmin ? "superadmin" : "profile"} defaultValue={superadmin ? "connection" : "access"}>
         <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="connection">Conexão PEC</TabsTrigger>
+          {superadmin && <TabsTrigger value="connection">Conexão PEC</TabsTrigger>}
           <TabsTrigger value="access">Usuários e permissões</TabsTrigger>
-          <TabsTrigger value="integrations">Alertas e integrações</TabsTrigger>
+          {superadmin && <TabsTrigger value="integrations">Alertas e integrações</TabsTrigger>}
         </TabsList>
-        <TabsContent value="connection">
+        {superadmin && <TabsContent value="connection">
           <ModulePanel title="Cópia local do e-SUS PEC" description="As consultas do SUS Analytics executam em transações somente leitura.">
             <ModuleQueryState query={query} />
             {data && <ModuleStats items={[
@@ -121,22 +129,22 @@ export function PecSettingsPage() {
               <Button size="sm" variant="outline" asChild><Link to="/equipes">Consultar equipes</Link></Button>
             </div>
           </ModulePanel>
-        </TabsContent>
+        </TabsContent>}
         <TabsContent value="access">
           <ModulePanel title="Identidade de acesso local">
             <dl className="grid gap-3 sm:grid-cols-3">
-              <div><dt className="text-sm text-slate-600">Perfil</dt><dd className="font-semibold">Superadmin</dd></div>
-              <div><dt className="text-sm text-slate-600">Escopo de consulta</dt><dd className="font-semibold">Equipes ativas desta cópia</dd></div>
+              <div><dt className="text-sm text-slate-600">Perfil</dt><dd className="font-semibold">{user?.role === "admin" ? "Superadmin" : user?.rbacProfileLabel ?? user?.profession ?? "Profissional"}</dd></div>
+              <div><dt className="text-sm text-slate-600">Escopo de consulta</dt><dd className="font-semibold">{user?.role === "admin" ? "Equipes ativas desta cópia" : "Unidades autorizadas"}</dd></div>
               <div><dt className="text-sm text-slate-600">Autenticação</dt><dd className="font-semibold">Operador local</dd></div>
             </dl>
-            <ModuleNotice>A inclusão de outros usuários, a edição de permissões e a trilha de auditoria exigem um serviço de identidade e auditoria integrado.</ModuleNotice>
+            {canManageUsers && <LocalUsers />}
           </ModulePanel>
         </TabsContent>
-        <TabsContent value="integrations">
+        {superadmin && <TabsContent value="integrations">
           <ModulePanel title="Serviços do perfil local">
             <p className="text-sm text-slate-700">A conexão com o PEC atende as consultas locais. Alertas agendados, canais de notificação e conectores externos precisam de configuração própria.</p>
           </ModulePanel>
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </ModuleFrame>
   );
@@ -174,7 +182,7 @@ export function PecHealthInsightsPage() {
                 const current = metric.history.find(row => row.referenceMonth === scope.month);
                 return (
                   <TableRow key={metric.code}>
-                    <TableCell><Link className="font-medium text-blue-700 underline underline-offset-2"
+                    <TableCell><Link className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
                       to={`/indicador/${metric.code}?${scope.linkParams}`}>{metric.code} · {INDICATOR_NAMES[metric.code]}</Link></TableCell>
                     <TableCell>{previous?.status === "READY" ? formatPecValue(previous) : "—"}</TableCell>
                     <TableCell>{current?.status === "READY" ? formatPecValue(current) : "—"}</TableCell>

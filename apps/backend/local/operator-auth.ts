@@ -49,6 +49,10 @@ export async function buildOperatorVerifier(emailPath: string, passwordPath: str
     const previous = readOperatorVerifier(previousPath);
     if (await verifyOperator(previous, credentials)) return previous;
   }
+  return createOperatorVerifier(credentials);
+}
+
+export async function createOperatorVerifier(credentials: Credentials): Promise<OperatorVerifier> {
   const salt = randomBytes(32).toString("hex");
   return { version: 1, salt, digest: (await derive(credentials, salt)).toString("hex") };
 }

@@ -55,16 +55,23 @@ const aggregateSchema = pecTeamScopeSchema.extend({
     score: z.number().min(0).max(10),
     source: evidence,
   }).strict().optional(),
+  satisfaction: z.object({
+    attendanceCount: count,
+    evaluations: count,
+    source: evidence,
+  }).strict().optional(),
 }).strict().superRefine((record, context) => {
   const end = competenceEnd(record.month);
   const addError = () => context.addIssue({ code: "custom", message: "Cobertura, contagem ou recorte inconsistente." });
-  if (!record.benefits && !record.consolidation && !record.publishedFinal) addError();
+  if (!record.benefits && !record.consolidation && !record.publishedFinal && !record.satisfaction) addError();
   if (record.benefits && record.benefits.source.coveredThrough < end) addError();
   if (record.publishedFinal && (Number(record.month.slice(-2)) % 4 !== 0 || record.publishedFinal.source.coveredThrough < end)) addError();
+  const review = record.satisfaction;
+  if (review && (review.source.coveredThrough < end || review.evaluations > review.attendanceCount)) addError();
   if (!record.consolidation) return;
   const { registrySource, populationSource, satisfactionSource, attendanceCount, evaluations, tieGroups } = record.consolidation;
   if ([registrySource, populationSource, satisfactionSource].some(source => source.coveredThrough < end) ||
-    evaluations > attendanceCount) addError();
+    evaluations > attendanceCount || (review && (review.attendanceCount !== attendanceCount || review.evaluations !== evaluations))) addError();
   for (const group of tieGroups) {
     const keys = new Set(group.candidates.map(candidate => `${candidate.cnes}/${candidate.ine}`));
     if (keys.size !== group.candidates.length || !keys.has(`${record.cnes}/${record.ine}`) ||
@@ -107,6 +114,21 @@ export function readCvatComplements(path = complementsPath): CvatComplements {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? missing() : invalid();
   }
+}
+
+export function readAttendanceEvaluations(scope: PecTeamScope, month: string) {
+  const data = readCvatComplements();
+  const record = data.records.get(key(scope, month));
+  const review = record?.satisfaction;
+  const consolidation = record?.consolidation;
+  if (review) return { status: "AVAILABLE" as const, ...review };
+  if (consolidation) return {
+    status: "AVAILABLE" as const,
+    attendanceCount: consolidation.attendanceCount,
+    evaluations: consolidation.evaluations,
+    source: consolidation.satisfactionSource,
+  };
+  return { status: data.state === "INVALID" ? "INVALID_SOURCE" as const : "MISSING_PERIOD" as const };
 }
 
 export function importCvatComplements(bytes: Buffer, path = complementsPath) {

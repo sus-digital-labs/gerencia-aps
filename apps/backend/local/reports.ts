@@ -3,6 +3,7 @@ import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { type Express, type Request, type Response } from "express";
 import { ZodError } from "zod";
 import { currentApsCompetence } from "@shared/aps-competence";
+import { csvCell } from "@shared/local-csv";
 import { readCvatComplements } from "./analytics/cvat-complements";
 import { AggregateCache } from "./cache";
 import { loadReport, parseReport, reportKindSchema, type ReportData, type ReportStatus } from "./reports-data";
@@ -12,12 +13,6 @@ const statusLabel: Record<ReportStatus, string> = {
   READY: "Observado no PEC", PARTIAL: "Evidência parcial", NO_DATA: "Sem registros",
   SOURCE_PENDING: "Fonte pendente", API_UNAVAILABLE: "Consulta indisponível",
 };
-
-function csvCell(value: string | number | null | undefined) {
-  const safe = typeof value === "number" ? String(value).replace(".", ",") : value ?? "";
-  const escaped = typeof value === "string" && (/^[\r\n\t]/.test(safe) || /^[\s\uFEFF]*[=+@-]/.test(safe)) ? `'${safe}` : safe;
-  return `"${escaped.replaceAll('"', '""')}"`;
-}
 
 export function reportsCsv(report: ReportData) {
   const columns = new Map(report.sections.flatMap(section => section.columns.map(column => [column.key, column.label] as const)));

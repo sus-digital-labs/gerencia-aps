@@ -36,7 +36,13 @@ export const comparisonGroups = { microarea: "Visitas por microárea", equipes: 
 export const indicatorGroups = { tempo: "Evolução do indicador da equipe", equipes: "Indicador entre equipes da unidade" };
 export const diagnosisSystems = { cid: "CID-10", ciap: "CIAP-2" };
 
-export type ReportView = { source: ReportSource; groupBy: string; system: keyof typeof diagnosisSystems; code: IndicatorCode };
+/** Faixa etária da produção (mesmas chaves do servidor em reports-sql.ts); vazio = todas as idades. */
+export const ageGroupOptions = {
+  "": "Todas as idades", crianca: "Crianças (0 a 11 anos)", adolescente: "Adolescentes (12 a 17 anos)",
+  adulto: "Adultos (18 a 59 anos)", idoso: "Pessoas idosas (60 anos ou mais)",
+} as const;
+export type AgeGroupKey = Exclude<keyof typeof ageGroupOptions, "">;
+export type ReportView = { source: ReportSource; groupBy: string; system: keyof typeof diagnosisSystems; code: IndicatorCode; faixaEtaria: AgeGroupKey | "" };
 export type OptionMap = Readonly<Record<string, string>>;
 
 export function groupsFor(kind: ReportKind, source: ReportSource): OptionMap | undefined {
@@ -54,7 +60,9 @@ export function readReportView(kind: ReportKind, search: URLSearchParams): Repor
   const requestedGroup = search.get("groupBy") ?? "";
   const groupBy = groups ? Object.hasOwn(groups, requestedGroup) ? requestedGroup : Object.keys(groups)[0] : "";
   const code = search.get("code") ?? "";
-  return { source, groupBy, system: search.get("system") === "ciap" ? "ciap" : "cid", code: isIndicatorCode(code) ? code : "C1" };
+  const age = search.get("faixaEtaria") ?? "";
+  const faixaEtaria = age && Object.hasOwn(ageGroupOptions, age) ? age as AgeGroupKey : "";
+  return { source, groupBy, system: search.get("system") === "ciap" ? "ciap" : "cid", code: isIndicatorCode(code) ? code : "C1", faixaEtaria };
 }
 
 export type SavedReport = ReportView & { id: string; name: string };

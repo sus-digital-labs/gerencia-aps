@@ -1,0 +1,79 @@
+/* Título do cartão do Feedback: papel Title de DESIGN.md (Open Sans 600). Quebra só entre palavras ou, se preciso, dentro
+   de uma palavra longa, sem hifenização automática ("Acompanha-mento"). */
+.feedback-card-label {
+  font-family: var(--sb360-font);
+  font-size: var(--sb360-label-size, 1rem);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  color: var(--foreground);
+}
+
+/* Nota do cartão: expande a sigla e diz o que o módulo reúne. No celular fica alinhada ao título, à direita do ícone. */
+.feedback-card-note {
+  padding-left: 3.25rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+@media (min-width: 640px) {
+  .feedback-card-label {
+    font-size: 1.125rem;
+  }
+
+  .feedback-card-note {
+    padding-left: 0;
+  }
+}
+
+/* Tom do grupo de módulos, com as quatro cores da faixa SB360: cor só no ícone e na borda inteira do cartão.
+   O azul institucional segue reservado à ação (hover e foco); o ícone e a borda usam variantes escuras no claro e
+   claras no escuro, para o ícone manter contraste de 3:1 sobre o fundo tingido. */
+.feedback-tone-green {
+  --feedback-tone: var(--status-ok-text);
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-green) 16%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-green) 55%, transparent);
+}
+
+.feedback-tone-blue {
+  --feedback-tone: var(--sb360-surface-blue);
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-blue) 14%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-blue) 50%, transparent);
+}
+
+.feedback-tone-red {
+  --feedback-tone: var(--destructive-text);
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-red) 12%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-red) 45%, transparent);
+}
+
+.feedback-tone-yellow {
+  --feedback-tone: var(--status-warn-text);
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-yellow) 24%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-yellow) 80%, var(--status-warn-text));
+}
+
+.dark .feedback-tone-blue {
+  --feedback-tone: color-mix(in srgb, var(--sb360-surface-blue) 45%, white);
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-blue) 30%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-blue) 75%, white);
+}
+
+.dark .feedback-tone-red {
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-red) 22%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-red) 75%, transparent);
+}
+
+.dark .feedback-tone-green { --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-green) 24%, transparent); }
+.dark .feedback-tone-yellow {
+  --feedback-tone-soft: color-mix(in srgb, var(--sb360-surface-yellow) 18%, transparent);
+  --feedback-tone-border: color-mix(in srgb, var(--sb360-surface-yellow) 60%, transparent);
+}

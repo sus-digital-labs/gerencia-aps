@@ -3,7 +3,7 @@ import { CVAT_NOMINAL_CODES } from "@shared/aps-indicators";
 import type { PecTeamScope } from "@shared/pec-scope";
 import { queryPEC } from "../pec-db";
 import { competenceEnd } from "./pec-quality-source";
-import { territorialAggregateSql, territorialCtes } from "./pec-cvat-sql";
+import { contactsByModelSql, territorialAggregateSql, territorialCtes } from "./pec-cvat-sql";
 
 export type LocalCvatCode = (typeof CVAT_NOMINAL_CODES)[number];
 export type TerritorialPopulation = {
@@ -71,31 +71,196 @@ export function territorialLocalMetric(row: TerritorialPopulation, code: LocalCv
   };
 }
 
+export type CvatContributionRow = {
+  /** Identificador do cidadão no PEC, só para abrir o detalhe da linha (rota nominal, auditada). */
+  person: string;
+  name: string;
+  numerator: number;
+  denominator: number;
+  birthDate: string | null;
+  motherName: string | null;
+  microArea: string | null;
+  priorityAge: boolean;
+  individualDate: string | null;
+  householdDate: string | null;
+  individualCurrent: boolean;
+  householdCurrent: boolean;
+  contactsCount: number | null;
+  lastContactDate: string | null;
+  hasCareContact: boolean | null;
+};
+
 export async function loadCvatContributions(input: PecTeamScope & {
-  code: LocalCvatCode; month: string; page: number; pageSize: number; contribution?: "counted" | "pending";
+  code: LocalCvatCode; month: string; page: number; pageSize: number;
+  contribution?: "counted" | "pending"; search?: string; area?: string;
 }) {
   const withContacts = input.code === "CVAT4";
   const filter = input.contribution === undefined ? null : input.contribution === "counted";
-  const rows = await queryPEC<{ cutoff: string | null; name: string | null; counted: boolean | null }>(`
-    WITH ${territorialCtes(withContacts)}, page_rows AS (
+  const areaSql = "COALESCE(NULLIF(btrim(r.micro_area), ''), NULLIF(btrim(c.nu_micro_area), ''))";
+  const rows = await queryPEC<{
+    cutoff: string | null;
+    total: number | null;
+    person: string | null;
+    name: string | null;
+    counted: boolean | null;
+    birth_date: string | null;
+    mother_name: string | null;
+    micro_area: string | null;
+    priority_age: boolean | null;
+    individual_date: string | null;
+    household_date: string | null;
+    individual_current: boolean | null;
+    household_current: boolean | null;
+    contacts_count: number | null;
+    last_contact_date: string | null;
+    has_care_contact: boolean | null;
+  }>(`
+    WITH ${territorialCtes(withContacts)}
+    ${withContacts ? ", contact_summary AS (SELECT month, person, count(*)::int AS contacts, max(day) AS last_contact, bool_or(care) AS has_care FROM deduplicated_contacts GROUP BY month, person)" : ""},
+    filtered AS (
       SELECT COALESCE(NULLIF(btrim(c.no_social), ''), btrim(c.no_cidadao)) AS name,
-        r.person, (${contributes[input.code]}) AS counted
+        r.person, (${contributes[input.code]}) AS counted,
+        c.dt_nascimento::date::text AS birth_date,
+        nullif(btrim(c.no_mae), '') AS mother_name,
+        ${areaSql} AS micro_area,
+        r.demographic AS priority_age,
+        CASE WHEN r.individual IS NOT NULL THEN to_char(to_date(r.individual::text, 'YYYYMMDD'), 'YYYY-MM-DD') END AS individual_date,
+        CASE WHEN r.household IS NOT NULL THEN to_char(to_date(r.household::text, 'YYYYMMDD'), 'YYYY-MM-DD') END AS household_date,
+        ((r.individual >= r.renewal_start) IS TRUE) AS individual_current,
+        ((r.household >= r.renewal_start) IS TRUE) AS household_current,
+        ${withContacts
+          ? "coalesce(cs.contacts, 0)::int AS contacts_count, CASE WHEN cs.last_contact IS NOT NULL THEN to_char(to_date(cs.last_contact::text, 'YYYYMMDD'), 'YYYY-MM-DD') END AS last_contact_date, coalesce(cs.has_care, false) AS has_care_contact"
+          : "NULL::int AS contacts_count, NULL::text AS last_contact_date, NULL::boolean AS has_care_contact"}
       FROM roster r JOIN tb_cidadao c ON c.co_seq_cidadao = r.person
-      ${withContacts ? "LEFT JOIN tracked t ON t.month = r.month AND t.person = r.person" : ""}
+      ${withContacts ? "LEFT JOIN tracked t ON t.month = r.month AND t.person = r.person LEFT JOIN contact_summary cs ON cs.month = r.month AND cs.person = r.person" : ""}
       WHERE (SELECT day FROM cutoff) >= $4
         AND ($7::boolean IS NULL OR (${contributes[input.code]}) = $7)
-      ORDER BY name, r.person LIMIT $5 OFFSET $6
+        AND ($8::text IS NULL OR strpos(lower(coalesce(c.no_social,'') || ' ' || coalesce(c.no_cidadao,'') || ' ' || coalesce(c.no_mae,'')), lower($8)) > 0)
+        AND ($9::text IS NULL OR COALESCE(${areaSql}, 'unknown') = $9)
+    ), total_count AS (
+      SELECT count(*)::int AS total FROM filtered
+    ), page_rows AS (
+      SELECT * FROM filtered ORDER BY name, person LIMIT $5 OFFSET $6
     )
-    SELECT cutoff.day AS cutoff, page_rows.name, page_rows.counted
-    FROM cutoff LEFT JOIN page_rows ON true ORDER BY page_rows.name, page_rows.person
+    SELECT cutoff.day AS cutoff, total_count.total, page_rows.person::text AS person, page_rows.name, page_rows.counted,
+      page_rows.birth_date, page_rows.mother_name, page_rows.micro_area, page_rows.priority_age,
+      page_rows.individual_date, page_rows.household_date, page_rows.individual_current, page_rows.household_current,
+      page_rows.contacts_count, page_rows.last_contact_date, page_rows.has_care_contact
+    FROM cutoff CROSS JOIN total_count LEFT JOIN page_rows ON true ORDER BY page_rows.name, page_rows.person
   `, [input.cnes, input.ine, [input.month], competenceEnd(input.month), input.pageSize + 1, (input.page - 1) * input.pageSize,
-    filter], { setBased: true });
+    filter, input.search || null, input.area || null], { setBased: true });
   const sourceThrough = rows[0]?.cutoff ?? null;
   if (!sourceThrough || sourceThrough < competenceEnd(input.month)) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A cópia do PEC ainda não cobre toda a competência." });
   }
-  const people = rows.flatMap(row => row.name === null ? [] : [{
-    name: row.name, numerator: row.counted ? 1 : 0, denominator: 1,
+  const people: CvatContributionRow[] = rows.flatMap(row => row.name === null ? [] : [{
+    person: String(row.person),
+    name: row.name,
+    numerator: row.counted ? 1 : 0,
+    denominator: 1,
+    birthDate: row.birth_date,
+    motherName: row.mother_name,
+    microArea: row.micro_area,
+    priorityAge: Boolean(row.priority_age),
+    individualDate: row.individual_date,
+    householdDate: row.household_date,
+    individualCurrent: Boolean(row.individual_current),
+    householdCurrent: Boolean(row.household_current),
+    contactsCount: withContacts ? (row.contacts_count ?? 0) : null,
+    lastContactDate: withContacts ? (row.last_contact_date ?? null) : null,
+    hasCareContact: withContacts ? Boolean(row.has_care_contact) : null,
   }]);
-  return { sourceThrough, rows: people.slice(0, input.pageSize), page: input.page, hasNextPage: input.page < 500 && people.length > input.pageSize };
+  return {
+    sourceThrough,
+    rows: people.slice(0, input.pageSize),
+    page: input.page,
+    total: Number(rows[0]?.total ?? 0),
+    hasNextPage: input.page < 500 && people.length > input.pageSize,
+  };
+}
+
+/** Tipos de registro que contam para o acompanhamento (CVAT4), na ordem em que aparecem no detalhe. */
+export const CVAT_CONTACT_MODELS = [
+  { model: "MIVDT", label: "Visita domiciliar do ACS" },
+  { model: "MIAI", label: "Atendimento individual" },
+  { model: "MIAOI", label: "Atendimento odontológico" },
+  { model: "MIAC", label: "Atividade coletiva" },
+  { model: "MIMCA", label: "Marcadores de consumo alimentar" },
+  { model: "MIV", label: "Vacinação" },
+  { model: "MIP", label: "Procedimento" },
+] as const;
+
+export type CvatPersonDetail = {
+  sourceThrough: string;
+  inRoster: boolean;
+  priorityAge: boolean;
+  microArea: string | null;
+  individual: { date: string | null; current: boolean };
+  household: { date: string | null; current: boolean };
+  criteria: { code: LocalCvatCode; met: boolean }[];
+  contacts: { model: string; label: string; count: number; lastDate: string | null; care: boolean }[];
+  totalContacts: number;
+  lastContactDate: string | null;
+  daysSinceLastContact: number | null;
+};
+
+const keyDate = (value: string | number | null) => value === null ? null : `${String(value).slice(0, 4)}-${String(value).slice(4, 6)}-${String(value).slice(6, 8)}`;
+
+/**
+ * Detalhe de uma linha da lista do CVAT: os quatro critérios, as datas e a situação dos cadastros e os contatos por
+ * tipo, com o mesmo cálculo e o mesmo recorte de equipe e competência da lista.
+ */
+export async function loadCvatPersonDetail(input: PecTeamScope & { month: string; person: string }): Promise<CvatPersonDetail> {
+  const rows = await queryPEC<{
+    cutoff: string | null; in_roster: boolean | null; priority_age: boolean | null; micro_area: string | null;
+    individual: string | null; household: string | null; individual_current: boolean | null; household_current: boolean | null;
+    tracked: boolean | null; model: string | null; contacts: number | null; last_day: string | null; care: boolean | null;
+  }>(`
+    WITH ${territorialCtes(true, "$4")}, ${contactsByModelSql},
+    person_row AS (
+      SELECT r.person, r.demographic, r.individual, r.household,
+        ((r.individual >= r.renewal_start) IS TRUE) AS individual_current,
+        ((r.household >= r.renewal_start) IS TRUE) AS household_current,
+        COALESCE(NULLIF(btrim(r.micro_area), ''), NULLIF(btrim(c.nu_micro_area), '')) AS micro_area,
+        EXISTS (SELECT 1 FROM tracked t WHERE t.person = r.person) AS tracked
+      FROM roster r JOIN tb_cidadao c ON c.co_seq_cidadao = r.person
+    )
+    SELECT cutoff.day AS cutoff, (p.person IS NOT NULL) AS in_roster, p.demographic AS priority_age, p.micro_area,
+      p.individual::text AS individual, p.household::text AS household, p.individual_current, p.household_current, p.tracked,
+      m.model, m.contacts, m.last_day::text AS last_day, m.care
+    FROM cutoff LEFT JOIN person_row p ON true LEFT JOIN contacts_by_model m ON p.person IS NOT NULL
+  `, [input.cnes, input.ine, [input.month], input.person], { setBased: true });
+  const first = rows[0];
+  const sourceThrough = first?.cutoff ?? null;
+  if (!sourceThrough || sourceThrough < competenceEnd(input.month)) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A cópia do PEC ainda não cobre toda a competência." });
+  }
+  if (!first?.in_roster) throw new TRPCError({ code: "NOT_FOUND", message: "Este cidadão não está na população da equipe nesta competência." });
+  const byModel = new Map(rows.filter(row => row.model).map(row => [row.model!, row]));
+  const contacts = CVAT_CONTACT_MODELS.map(({ model, label }) => {
+    const row = byModel.get(model);
+    return { model, label, count: row?.contacts ?? 0, lastDate: keyDate(row?.last_day ?? null), care: Boolean(row?.care) };
+  });
+  const lastContactDate = contacts.map(item => item.lastDate).filter((value): value is string => Boolean(value)).sort().at(-1) ?? null;
+  const reference = competenceEnd(input.month);
+  const individualCurrent = Boolean(first.individual_current);
+  const householdCurrent = Boolean(first.household_current);
+  return {
+    sourceThrough,
+    inRoster: true,
+    priorityAge: Boolean(first.priority_age),
+    microArea: first.micro_area,
+    individual: { date: keyDate(first.individual), current: individualCurrent },
+    household: { date: keyDate(first.household), current: householdCurrent },
+    criteria: [
+      { code: "CVAT1", met: first.individual !== null },
+      { code: "CVAT2", met: first.household !== null },
+      { code: "CVAT3", met: individualCurrent && householdCurrent },
+      { code: "CVAT4", met: Boolean(first.tracked) },
+    ],
+    contacts,
+    totalContacts: contacts.reduce((sum, item) => sum + item.count, 0),
+    lastContactDate,
+    daysSinceLastContact: lastContactDate ? Math.max(0, Math.floor((Date.parse(reference) - Date.parse(lastContactDate)) / 86_400_000)) : null,
+  };
 }

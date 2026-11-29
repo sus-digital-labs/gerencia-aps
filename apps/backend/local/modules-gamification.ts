@@ -1,3 +1,4 @@
+import { cnesSchema } from "@shared/pec-scope";
 import { z } from "zod";
 import { currentApsCompetence, shiftApsCompetence } from "@shared/aps-competence";
 import { competenceEnd } from "./analytics/pec-quality-source";
@@ -6,7 +7,7 @@ import { apsCompetenceSchema } from "./indicators";
 import { queryPEC } from "./pec-db";
 import { listPecTeams } from "./pec-directory";
 
-export const gamificationRequestSchema = z.object({ month: apsCompetenceSchema });
+export const gamificationRequestSchema = z.object({ month: apsCompetenceSchema, cnes: cnesSchema.optional() });
 
 type Production = {
   attendances: number;
@@ -89,8 +90,8 @@ const sql = `
 const dateKey = (month: string) => Number(month.replace("-", "")) * 100 + 1;
 const emptyProduction = { attendances: 0, visits: 0, doses: 0 };
 
-async function readGamification(month: string) {
-  const active = (await listPecTeams()).filter(team => team.typeCode === "70" || team.typeCode === "76");
+async function readGamification(month: string, cnes?: string) {
+  const active = (await listPecTeams()).filter(team => (!cnes || team.cnes === cnes) && (team.typeCode === "70" || team.typeCode === "76"));
   const throughDay = Number(new Date().toISOString().slice(0, 10).replaceAll("-", ""));
   const [data] = await queryPEC<ProductionData>(sql, [
     active.map(team => team.cnes), active.map(team => team.ine),
@@ -126,6 +127,6 @@ async function readGamification(month: string) {
 }
 
 const cache = new AggregateCache<Awaited<ReturnType<typeof readGamification>>>(300_000, 24);
-export async function loadGamification({ month }: z.infer<typeof gamificationRequestSchema>) {
-  return (await cache.read(month, () => readGamification(month), value => value.closed)).value;
+export async function loadGamification({ month, cnes }: z.infer<typeof gamificationRequestSchema>) {
+  return (await cache.read(`${month}/${cnes ?? "all"}`, () => readGamification(month, cnes), value => value.closed)).value;
 }

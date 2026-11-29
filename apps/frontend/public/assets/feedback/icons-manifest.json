@@ -1,0 +1,786 @@
+{
+  "dashboard": [
+    {
+      "name": "Administração",
+      "href": "/administracao",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-tools",
+      "assetPath": "src/assets/feedback/tools.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Vínculo e Acompanhamento",
+      "href": "/vinculo-acompanhamento",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/vinculo-acompanhamento.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Indicadores APS",
+      "href": "/indicadores-aps",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/indicadores-aps.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Gestão cadastros",
+      "href": "/gestao-cadastros",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/gestao-cadastros.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Visitas domiciliares",
+      "href": "/visitas-domiciliares",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/visitas-domiciliares.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Saúde Bucal",
+      "href": "/saude-bucal",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/saude-bucal.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Relatório atendimentos",
+      "href": "/relatorio-atendimentos",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-list",
+      "assetPath": "src/assets/feedback/list.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Envio APP ACS PEC",
+      "href": "/envio-app",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/envio-app.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Imunização",
+      "href": "/imunizacao",
+      "hasBeta": false,
+      "sourceType": "img",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Profissionais PEC CNES",
+      "href": "/profissionais-pec-cnes",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/profissionais-pec-cnes.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Risco Cardiovascular",
+      "href": "/risco-cardiovascular/equipe/acs",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-heart-beat-alt",
+      "assetPath": "src/assets/feedback/heart-beat-alt.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Produção",
+      "href": "/producao",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-list",
+      "assetPath": "src/assets/feedback/list.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Aedes aegypti",
+      "href": "/aedes-aegypti/equipe/acs",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/aedes-aegypti.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "BPA E RAAS",
+      "href": "/bpa-e-raas",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/bpa-e-raas.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "TRIA",
+      "href": "/tria",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-culinary",
+      "assetPath": "src/assets/feedback/culinary.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Bolsa Família",
+      "href": "/bolsa-familia",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/bolsa-familia.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "IAF",
+      "href": "/iaf",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/iaf.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "PSE",
+      "href": "/pse",
+      "hasBeta": false,
+      "sourceType": "img",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Oficinas Reuniões Treinamentos",
+      "href": "/oficinas-treinamentos",
+      "hasBeta": true,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-presentation",
+      "assetPath": "src/assets/feedback/presentation.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "UPA",
+      "href": "/upa",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-hospital",
+      "assetPath": "src/assets/feedback/hospital.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "CAPS",
+      "href": "/caps",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/caps.svg",
+      "svgAvailable": true
+    }
+  ],
+  "visitas-domiciliares": [
+    {
+      "name": "Cidadãos visitados",
+      "href": "/cidadaos-visitados",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/visitas-domiciliares/cidadaos-visitados.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Famílias visitadas",
+      "href": "/familias-visitadas",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/visitas-domiciliares/familias-visitadas.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Desempenho por microárea",
+      "href": "/desempenho-por-microarea",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false,
+      "note": "svgInnerLen=0 (conteúdo interno não serializado por innerHTML/getAttribute)"
+    }
+  ],
+  "indicadores-aps": [
+    {
+      "name": "eSF / eAP",
+      "href": "/indicadores-aps/esf-eap",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/indicadores-aps/esf-eap.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "eMulti",
+      "href": "/indicadores-aps/emulti",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/indicadores-aps/emulti.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "eSB",
+      "href": "/indicadores-aps/indicadores-esb",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/indicadores-aps/esb.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Resultado Indicadores Qualidade",
+      "href": "/indicadores-aps/resultado-municipal",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false,
+      "note": "svgInnerLen=0 (version=1.0)"
+    },
+    {
+      "name": "Divergência Dados Indicadores",
+      "href": "/indicadores-aps/divergencia-dados-indicadores",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/indicadores-aps/divergencia-dados-indicadores.svg",
+      "svgAvailable": true
+    }
+  ],
+  "bolsa-familia": [
+    {
+      "name": "Crianças e mulheres",
+      "href": "/bolsa-familia/criancas-mulheres",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false,
+      "note": "SVG individual excede 9.500 bytes (10.663 bytes)"
+    },
+    {
+      "name": "Gestantes",
+      "href": "/bolsa-familia/gestantes",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/bolsa-familia/gestantes.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Importar acompanhamento",
+      "href": "/bolsa-familia/importar-acompanhamento",
+      "hasBeta": true,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-upload-alt",
+      "assetPath": null,
+      "svgAvailable": false
+    }
+  ],
+  "administracao": [
+    {
+      "name": "Últimas visualizações",
+      "href": "/administracao/ultimas-visualizacoes",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-eye-alt",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Importar dados",
+      "href": "/administracao/importar-dados",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-upload-alt",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Atenção",
+      "href": "/administracao/atencao",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-warning",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Gerenciar usuários",
+      "href": "/administracao/gerenciar-usuarios",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/administracao/gerenciar-usuarios.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Última sincronização",
+      "href": "/administracao/ressincronizacao",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-refresh",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Gerenciar permissões",
+      "href": "/administracao/gerenciar-permissoes",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/administracao/gerenciar-permissoes.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Alterar brasão",
+      "href": "/administracao/gerenciar-brasao",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-image",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Estabelecimentos, Equipes e Serviços",
+      "href": "/administracao/equipes-saude",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/administracao/estabelecimentos-equipes-e-servicos.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Microáreas e Distritos",
+      "href": "/administracao/microareas",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-map-pins",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Profissionais e Lotações",
+      "href": "/administracao/profissionais-lotacoes",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-people",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Escolas",
+      "href": "/administracao/escolas",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-university",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Sistemas externos",
+      "href": "/administracao/sistemas-externos",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/administracao/sistemas-externos.svg",
+      "svgAvailable": true
+    }
+  ],
+  "saude-bucal": [
+    {
+      "name": "Indicadores eSB",
+      "href": "/indicadores-aps/indicadores-esb",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/saude-bucal/indicadores-esb.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "CEO",
+      "href": "/saude-bucal/ceo",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-tooth",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "LRPD",
+      "href": "/saude-bucal/lrpd",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "SESB",
+      "href": "/saude-bucal/sesb",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    }
+  ],
+  "imunizacao": [
+    {
+      "name": "Importar vacinas",
+      "href": "/imunizacao/importar-vacinas",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/imunizacao/importar-vacinas.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Vacina idade certa",
+      "href": "/imunizacao/vacina-idade-certa",
+      "hasBeta": false,
+      "sourceType": "img",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Campanha gripe",
+      "href": "/imunizacao/campanha-gripe",
+      "hasBeta": false,
+      "sourceType": "img",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Divergências vacinas",
+      "href": "/imunizacao/divergencias-vacinas",
+      "hasBeta": false,
+      "sourceType": "img",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Dose Imunizante",
+      "href": "/imunizacao/dose-imunizante",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-injection-syringe",
+      "assetPath": null,
+      "svgAvailable": false
+    }
+  ],
+  "bpa-e-raas": [
+    {
+      "name": "Exportar BPA",
+      "href": "/bpa-e-raas/exportar-bpa",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/bpa-e-raas/exportar-bpa.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Importar RAAS",
+      "href": "/bpa-e-raas/importar-raas",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/bpa-e-raas/importar-raas.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Exportar RAAS",
+      "href": "/bpa-e-raas/exportar-raas",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/bpa-e-raas/exportar-raas.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "BPA C",
+      "href": "/bpa-e-raas/bpa-c",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/bpa-e-raas/bpa-c.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "BPA I",
+      "href": "/bpa-e-raas/bpa-i",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/bpa-e-raas/bpa-i.svg",
+      "svgAvailable": true
+    }
+  ],
+  "upa": [
+    {
+      "name": "Atendimentos pessoa",
+      "href": "/atendimentos-pessoa?ajudaKey=upa_atendimentos_pessoa",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false,
+      "note": "svgInnerLen=0 (version=1.0)"
+    },
+    {
+      "name": "Atendimentos classificação",
+      "href": "/atendimentos-classificacao",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false,
+      "note": "svgInnerLen=0 (version=1.0)"
+    },
+    {
+      "name": "Exportar BPA",
+      "href": "/bpa-e-raas/exportar-bpa",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/upa/exportar-bpa.svg",
+      "svgAvailable": true
+    }
+  ],
+  "caps": [
+    {
+      "name": "Pessoas atendidas",
+      "href": "/caps/ma-no-caps",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false,
+      "note": "svgInnerLen=0 (version=1.0)"
+    },
+    {
+      "name": "Importar RAAS",
+      "href": "/bpa-e-raas/importar-raas",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/caps/importar-raas.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Exportar RAAS",
+      "href": "/bpa-e-raas/exportar-raas",
+      "hasBeta": true,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/caps/exportar-raas.svg",
+      "svgAvailable": true
+    }
+  ],
+  "gestao-cadastros": [
+    {
+      "name": "Cidadão",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-users-alt-4",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Cidadãos sem equipe",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-users-alt-4",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Busca Ativa Cadastro",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-people",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Cidadãos duplicados",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-copy-invert",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Cadastros sem CPF",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-copy-invert",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Calculadora de pessoas",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-ui-calculator",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Óbitos",
+      "href": null,
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-list",
+      "assetPath": "src/assets/feedback/list.svg",
+      "svgAvailable": true
+    }
+  ],
+  "oficinas-treinamentos": [
+    {
+      "name": "Facilitador",
+      "href": "/oficinas-treinamentos-facilitador",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-presentation",
+      "assetPath": "src/assets/feedback/presentation.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Participante",
+      "href": "/oficinas-treinamentos-participante",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-user",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Meus Certificados",
+      "href": "/oficinas-treinamentos-certificados",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-certificate",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Avaliações Sugestões",
+      "href": "/oficinas-treinamentos/avaliacao-treinamento",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-list",
+      "assetPath": "src/assets/feedback/list.svg",
+      "svgAvailable": true
+    }
+  ],
+  "producao": [
+    {
+      "name": "Procedimentos",
+      "href": "/procedimentos",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-list",
+      "assetPath": "src/assets/feedback/list.svg",
+      "svgAvailable": true
+    }
+  ],
+  "vinculo-acompanhamento": [
+    {
+      "name": "Resultado Vínculo Acompanhamento",
+      "href": "/vinculo-acompanhamento/diagnostico-situacional",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/vinculo-acompanhamento/resultado-vinculo-acompanhamento.svg",
+      "svgAvailable": true,
+      "note": "svgInnerLen=0 (version=1.0)"
+    },
+    {
+      "name": "Cadastro individual",
+      "href": "/vinculo-acompanhamento/cadastros-individuais/equipe/acs",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/vinculo-acompanhamento/cadastro-individual.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Acompanhamento",
+      "href": "/vinculo-acompanhamento/acompanhamento",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/vinculo-acompanhamento/acompanhamento.svg",
+      "svgAvailable": true,
+      "note": "svgInnerLen=0 (version=1.0)"
+    },
+    {
+      "name": "Avaliação do atendimento",
+      "href": "/vinculo-acompanhamento/avaliacao-atendimentos",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-heart-eyes",
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Condições Saúde",
+      "href": "/vinculo-acompanhamento/condicoes-saude",
+      "hasBeta": false,
+      "sourceType": "img",
+      "icofontClass": null,
+      "assetPath": null,
+      "svgAvailable": false
+    },
+    {
+      "name": "Agendamentos",
+      "href": "/vinculo-acompanhamento/agenda-por-profissional/equipe/acs",
+      "hasBeta": false,
+      "sourceType": "icofont",
+      "icofontClass": "icofont-ui-calendar",
+      "assetPath": "src/assets/feedback/ui-calendar.svg",
+      "svgAvailable": true
+    },
+    {
+      "name": "Atendimentos pessoa",
+      "href": "/atendimentos-pessoa?ajudaKey=vinculo_acompanhamento_atendimentos_pessoa",
+      "hasBeta": false,
+      "sourceType": "svg",
+      "icofontClass": null,
+      "assetPath": "src/assets/feedback/sub/vinculo-acompanhamento/atendimentos-pessoa.svg",
+      "svgAvailable": true,
+      "note": "svgInnerLen=0 (version=1.0)"
+    }
+  ]
+}

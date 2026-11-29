@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { firstApsCompetence, shiftApsCompetence } from "@shared/aps-competence";
+import { evaluationPagePath } from "@shared/feedback-consultas";
+import { indicatorDivergencePagePath } from "@shared/indicator-divergences";
 import type { IndicatorCode } from "@shared/aps-indicators";
 import type { Filters } from "@/components/filters/GlobalFilters";
 import type { LocalPanelData } from "../../../backend/local/indicators";
@@ -27,24 +29,75 @@ export function formatPecValue(result: Extract<PecResult, { status: "READY" }>) 
   return `${formatPecNumber.format(result.value)}${suffix[result.unit]}`;
 }
 
+/** Erro de uma rota local com o status HTTP, para a política de nova tentativa e mensagens por situação. */
+export class PecHttpError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = "PecHttpError"; }
+}
+
+/** Teto de espera de uma consulta: acima disso o bloco mostra o erro e oferece tentar de novo, sem travar os outros. */
+const PEC_TIMEOUT_MS = 35_000;
+
+/** fetch com cancelamento (troca de filtro ou de tela) e tempo limite, com mensagens em português. */
+async function pecFetch(url: string, init: RequestInit, signal?: AbortSignal) {
+  // Combinação manual (sem AbortSignal.any/timeout), para funcionar também nos celulares mais antigos usados em campo.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, PEC_TIMEOUT_MS);
+  const forward = () => controller.abort();
+  if (signal?.aborted) controller.abort(); else signal?.addEventListener("abort", forward, { once: true });
+  try {
+    return await fetch(url, { ...init, cache: "no-store", signal: controller.signal });
+  } catch (error) {
+    if (timedOut) throw new PecHttpError("A consulta ao PEC demorou demais. Tente de novo ou reduza o recorte.", 504);
+    if (signal?.aborted) throw error;
+    throw new TypeError("Não foi possível falar com o serviço local. Confira a conexão e tente de novo.");
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", forward);
+  }
+}
+
 export async function pecJson<T>(resource: string, params?: URLSearchParams, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/local/${resource}${params ? `?${params}` : ""}`, { cache: "no-store", signal });
+  const response = await pecFetch(`/api/local/${resource}${params ? `?${params}` : ""}`, {}, signal);
+  return parsePecResponse<T>(response);
+}
+
+export async function pecPost<T>(resource: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await pecFetch(`/api/local/${resource}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }, signal);
+  return parsePecResponse<T>(response);
+}
+
+async function parsePecResponse<T>(response: Response): Promise<T> {
   if (response.status === 401) {
     window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
     throw new Error("Sua sessão expirou.");
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(body?.message ?? "A consulta ao PEC local falhou.");
+    if (response.status === 403 && body?.code === "PASSWORD_CHANGE_REQUIRED") window.location.replace("/trocar-senha");
+    throw new PecHttpError(body?.message ?? "A consulta ao PEC local falhou.", response.status);
   }
   return response.json() as Promise<T>;
 }
 
 export function usePecScope(enabled = true, teamTypes?: readonly string[]) {
   const [search, setSearch] = useSearchParams();
+  const { pathname } = useLocation();
+  const normalizedPath = pathname.replace(/\/+$/, "");
+  const evaluations = normalizedPath === evaluationPagePath;
+  const divergences = normalizedPath === indicatorDivergencePagePath;
+  // Telas cujo recorte depende de um recurso de lotação próprio recebem só as equipes dessas unidades.
+  const resourceView = ["/relatorios", "/reports", "/feedback/relatorio-atendimentos", "/feedback/pse", "/procedimentos"].some(path => pathname === path || pathname.startsWith(path + "/"))
+    ? "reports" : ["/qualidade", "/data-quality"].includes(normalizedPath) ? "quality" : normalizedPath === "/vigilancia" || normalizedPath === "/vigilancia/aedes" ? "vigilance" : undefined;
+  const nominal = pathname!=="/vinculo-acompanhamento/resultado" && ["/territorio", "/saude-mulher",
+    "/cidadaos-visitados", "/familias-visitadas", "/desempenho-por-microarea", "/vinculo-acompanhamento", "/atendimentos-pessoa", "/feedback/tria", "/aedes-aegypti", "/risco-cardiovascular", "/imunizacao", "/bolsa-familia",
+  ].some(path => pathname === path || pathname.startsWith(path + "/"));
+  const view = evaluations ? "avaliacoes" : divergences ? "divergencias" : resourceView ?? (nominal ? "nominal" : undefined);
   const directory = useQuery({
-    queryKey: ["pec-directory"],
-    queryFn: ({ signal }) => pecJson<Directory>("directory", undefined, signal),
+    queryKey: ["pec-directory", view],
+    queryFn: ({ signal }) => pecJson<Directory>("directory", view ? new URLSearchParams({ view }) : undefined, signal),
     retry: false,
     enabled,
     staleTime: 60_000,
@@ -85,8 +138,11 @@ export function usePecScope(enabled = true, teamTypes?: readonly string[]) {
   }
 
   const linkParams = team ? new URLSearchParams({ cnes: team.cnes, ine: team.ine, competencia: month }) : new URLSearchParams();
+  // Lista nominal só nas unidades com recurso nominal no PEC (null para o superadmin, que vê todas).
+  const nominalCnes = (directory.data as { nominalCnes?: string[] | null } | undefined)?.nominalCnes;
+  const nominalAllowed = Boolean(team) && (nominalCnes === null || Boolean(team && nominalCnes?.includes(team.cnes)));
   return {
-    directory, team, teams, units, unitTeams, filters, month, currentMonth, update, linkParams,
+    directory, team, teams, units, unitTeams, filters, month, currentMonth, update, linkParams, nominalAllowed,
     reset: () => select(preferred, standardMonth),
     selectTeam: (nextTeam: PecTeam) => select(nextTeam, month),
   };

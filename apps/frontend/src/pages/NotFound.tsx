@@ -1,52 +1,40 @@
+import { ArrowLeft, Home, SearchX } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { landingPath } from "@shared/rbac-access";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle, Home } from "lucide-react";
-import { useLocation } from "wouter";
 
+/** Endereço inexistente dentro do aplicativo: explica e leva para a primeira tela útil do perfil. */
 export default function NotFound() {
-  const [, setLocation] = useLocation();
-
-  const handleGoHome = () => {
-    setLocation("/");
-  };
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const home = user ? landingPath(user) : "/";
+  // Link compartilhado por um colega abre numa aba nova, sem histórico: aí "Voltar" leva à tela inicial do perfil.
+  const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate(home));
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100">
-      <Card className="w-full max-w-lg mx-4 shadow-lg border-0 bg-white/80 backdrop-blur-sm">
-        <CardContent className="pt-8 pb-8 text-center">
-          <div className="flex justify-center mb-6">
-            <div className="relative">
-              <div className="absolute inset-0 bg-red-100 rounded-full animate-pulse" />
-              <AlertCircle className="relative h-16 w-16 text-red-500" />
-            </div>
-          </div>
-
-          <h1 className="text-4xl font-bold text-slate-900 mb-2">404</h1>
-
-          <h2 className="text-xl font-semibold text-slate-700 mb-4">
-            Page Not Found
-          </h2>
-
-          <p className="text-slate-600 mb-8 leading-relaxed">
-            Sorry, the page you are looking for doesn't exist.
-            <br />
-            It may have been moved or deleted.
-          </p>
-
-          <div
-            id="not-found-button-group"
-            className="flex flex-col sm:flex-row gap-3 justify-center"
-          >
-            <Button
-              onClick={handleGoHome}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <Home className="w-4 h-4 mr-2" />
-              Go Home
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="mx-auto max-w-xl px-4 py-12 sm:px-6">
+      <section className="rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6" aria-labelledby="not-found-title">
+        <SearchX className="size-8 text-muted-foreground" aria-hidden="true" />
+        <h1 id="not-found-title" className="mt-3 text-2xl font-bold leading-[1.2] tracking-[-0.01em] sm:text-3xl">
+          Tela não encontrada
+        </h1>
+        <p className="mt-2 max-w-[65ch] text-sm text-muted-foreground">
+          O endereço pode ter mudado. Use o menu ou volte para a tela inicial do seu perfil.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to={home}>
+              <Home aria-hidden="true" />
+              Ir para a tela inicial
+            </Link>
+          </Button>
+          <Button type="button" variant="outline" onClick={goBack}>
+            <ArrowLeft aria-hidden="true" />
+            Voltar
+          </Button>
+        </div>
+      </section>
     </div>
   );
 }

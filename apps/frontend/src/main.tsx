@@ -7,9 +7,23 @@ import superjson from "superjson";
 import App from "./App";
 import { getLoginUrl } from "./const";
 import { IS_LOCAL_PEC } from "./local/pec-mode";
+// Open Sans é a fonte oficial do Saúde Brasil 360; empacotada no build porque a CSP não permite fontes de outro domínio.
+import "@fontsource-variable/open-sans/wght.css";
 import "./index.css";
 
-const queryClient = new QueryClient();
+/**
+ * Padrões das consultas: consultas ao PEC são pesadas, então não repetem ao voltar o foco da janela e valem 60 s
+ * (stale-while-revalidate: o dado guardado aparece na hora e a atualização roda por trás). Só falhas transitórias
+ * (rede, 502, 503) tentam de novo, uma vez; 4xx de permissão ou filtro nunca repetem.
+ */
+const transient = (error: unknown) => error instanceof TypeError
+  || (typeof error === "object" && error !== null && "status" in error && [502, 503, 504].includes(Number((error as { status: unknown }).status)));
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 60_000, gcTime: 5 * 60_000, refetchOnWindowFocus: false, retry: (count, error) => count < 1 && transient(error) },
+    mutations: { retry: false },
+  },
+});
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
