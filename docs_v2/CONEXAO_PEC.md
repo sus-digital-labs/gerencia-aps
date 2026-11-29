@@ -11,7 +11,7 @@ PEC_DB_HOST=149.78.176.0
 PEC_DB_PORT=8532
 PEC_DB_NAME=esus_pec
 PEC_DB_USER=esus_leitura
-PEC_DB_PASSWORD=uk1_oHO9fyJJk2HZd7Nihn3FdE
+PEC_DB_PASSWORD= <REDIGIDO: credencial exposta, trocar e guardar fora do Git>
 ```
 
 ### 2. Configurar Servidor PostgreSQL

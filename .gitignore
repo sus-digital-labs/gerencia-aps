@@ -108,3 +108,6 @@ temp/
 
 
 android/
+# Credenciais nunca versionadas (retiradas do índice em 27/11/2026; trocar as senhas, o histórico ainda as contém)
+secrets/
+docs/esus-pec/secrets/
