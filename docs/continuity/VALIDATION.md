@@ -822,3 +822,10 @@ predicado de elegibilidade do cartão e o da lista não são o mesmo. A métrica
 21800 pontos/218 pessoas às 15:35, igual à lista, enquanto o cartão publica 20900/209 — o desalinhamento aparece
 também no caminho da Deda, que usa `loadIndicators`. Detalhes e limites em
 [reconciliação C2–C7](../13-saude-brasil-360/reconciliacao-c2-c7-2026-11-29.md).
+
+### Nota de concorrência
+Enquanto esta execução instalava o artefato, outra frente publicou `aeda56f` (vínculos/linhas de cuidado C2–C7) e
+`c19e017` (busca ativa territorial) na mesma `main`. O artefato instalado (`bdb1…`) corresponde ao commit
+`2668a83` e **não** inclui esses dois commits; o trabalho deles foi preservado na linhagem e o WIP restante
+(16 entradas) não foi tocado. Quem instalar `aeda56f`/`c19e017` precisa repetir gate e build a partir de um
+worktree limpo desse commit.
