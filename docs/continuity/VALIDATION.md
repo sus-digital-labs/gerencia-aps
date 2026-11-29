@@ -686,14 +686,20 @@ atribuir WIP alheio à missão; o registro fica em R6 como PARCIAL.
 
 Competência 2026-08, eSF `2402750/0000181498`, sessão de teste autorizada, sem nomes registrados. Cartão × lista:
 
-| Indicador | Pessoas elegíveis (cartão) | Linhas na lista | Resultado |
+| Indicador | Cartão (numerador / denominador → valor) | Lista (linhas / soma) | Resultado |
 |---|---|---|---|
-| C2 | 97 | 97 | Confere |
-| C3 | 51 | 51 | Confere |
-| C4 | 218 | 218 | Confere |
-| C5 | 530 | 530 | Confere |
-| C6 | 449 | 449 | Confere |
-| C7 (por prática) | A 393 · B 77 · C 576 · D 126 | 393 · 77 · 576 · 126 | Confere |
+| C2 | 2520 / 97 → 26,0% | 97 / 2520 | Confere |
+| C3 | 2497 / 51 → 49,0% | 51 / 2497 | Confere |
+| C4 | 17875 / 20900 pontos → 85,5% (209 pessoas) | 218 / 18515 | Diverge (+9 pessoas, +640 pontos) |
+| C5 | 45800 / 51400 pontos → 89,1% (514 pessoas) | 530 / 47050 | Diverge (+16 pessoas, +1250 pontos) |
+| C6 | 32925 / 45000 pontos → 73,2% (450 pessoas) | 449 / 33600 | Diverge (−1 pessoa, +675 pontos) |
+| C7 (por prática) | 45,03 pontos ponderados / 100 (pesos A 20, B 30, C 30, D 20) | A 393 · B 77 · C 576 · D 126 (união 638) | Diverge em A, C e D; B confere |
+Esta tabela foi retificada na medição de 29/11 15:12–15:25: a versão anterior comparava o denominador do cartão
+sem normalizar a unidade (C4–C6 publicam pontos = pessoa × 100) e contava linhas sem somar o numerador. As listas
+de C2/C3 foram remedidas às 15:21–15:22 (97 linhas/2520 pontos e 51/2497), iguais aos numeradores do cartão.
+A divergência de C4–C7 é de código (predicado de elegibilidade diferente entre `chronicCareQuery` e
+`chronicCareNominalQuery`), não de arredondamento; o ajuste em `pec-chronic-evidence.ts`/`pec-chronic-care.ts`
+não foi feito nesta execução.
 
 Detalhes, unidades ponderadas e limites em
 [reconciliação C2–C7](../13-saude-brasil-360/reconciliacao-c2-c7-2026-11-29.md).
@@ -742,7 +748,7 @@ BLOQUEADO, PARCIAL.
 | R3 | Corrigir a seleção de DUM e testar a SQL real | TESTADO + INSTALADO | `84e6879`, 6 testes PG 9.6, prova de falha da implementação anterior; artefato `5a3…` |
 | R4 | Corrigir C4/C5 e validar os estados da interface | TESTADO + INSTALADO | `9baf7f4`, 7 testes, gate Chromium; `Seletor Diabetes` presente no bundle `5a3…` |
 | R5 | Clareza CVAT × C2–C7 sem duplicata | TESTADO | evidência em `nominal.tsx`/`indicator.tsx` + gate |
-| R6 | Autorização e fronteira de privacidade da Deda | PARCIAL (instalado, não versionado) | allowlist canônica + 19 testes; turno autenticado `200` no app instalado; `deda.ts` segue WIP não versionado |
+| R6 | Autorização e fronteira de privacidade da Deda | IMPLEMENTADO + TESTADO + INSTALADO | regra do titular de 29/11 (nenhum modelo recebe dados individuais); gateway único, operações tipadas, relatório determinístico com ticket, 40 testes A–F; commits `6348f06`/`a375b12`/`2668a83`; artefato `bdb1…` instalado; seção específica abaixo |
 | R7 | Reconciliação C2–C7, gate final, commits, instalação verificada e rollback | INSTALADO | reconciliação confere; gate exit 0 (36 PASS, Impeccable 0); push `4b7172a..9baf7f4`; artefato `5a3…` com rollback exercitado para `2288…` |
 
 ### Revisão equivalente
@@ -751,3 +757,68 @@ O revisor externo anterior não estava disponível nesta execução. A revisão 
 erros, suíte completa (174 passed/16 skipped), PG 9.6 real (16/16), gate oficial completo (exit 0, Impeccable
 0), inspeção do diff por arquivo (sem credenciais) e verificação do artefato instalado. Essa substituição fica
 registrada aqui, sem espera indefinida.
+
+## Regra definitiva do titular para a Deda/Zuza — 29/11/2026 (R6 retificado)
+Política vigente, literal: "Nenhum modelo de IA recebe dados individuais de pacientes ou conteúdo de relatórios.
+Modelos recebem somente intenções canônicas, métricas agregadas aprovadas e estados operacionais."
+
+Nenhum modelo, remoto ou local, recebe cadastro, lista, informação individual ou narrativa clínica, nem lê, abre,
+resume ou recupera conteúdo de relatório por qualquer caminho (ferramenta, navegador, DOM, OCR, filesystem, RAG,
+embeddings, memória, histórico). O relatório é gerado por código determinístico e entregue ao usuário autorizado
+por canal separado; o assistente recebe apenas intenção canônica, métricas agregadas e estados operacionais.
+### O que mudou no código
+- Gateway único `outboundMessages(system, canonical)` em [deda.ts](../../apps/backend/local/deda.ts): a mesma função
+  monta o payload da API externa e do Ollama; não existe caminho alternativo, histórico, texto livre nem fallback
+  clínico para o modelo local. Sem intenção canônica reconhecida, a resposta é determinística e nenhum modelo é chamado.
+- Operações tipadas com schemas fechados em [deda-insights.ts](../../apps/backend/local/deda-insights.ts):
+  `operationFor` classifica orientação, métricas (C1–C7, B/M, CVAT), estado de relatório e relatório; código de
+  indicador sozinho ("E o C5?") também é operação de métrica; `structuredAnswer` só executa a operação declarada.
+- Contrato de métrica agregada `metricContract`: total, numerador, denominador, percentual, meta, status e fonte;
+  supressão abaixo de `MIN_AGGREGATE_DENOMINATOR = 5` pessoas; `READY` com 0% distinto de `NO_DATA` e
+  `API_UNAVAILABLE`. A unidade é normalizada por indicador: C4–C6 publicam pontos (pessoa × 100) e a resposta
+  converte para pessoas elegíveis; C2/C3 publicam pontos por pessoa; C7 publica pesos (A 20, B 30, C 30, D 20).
+  A verificação autenticada de 15:26 pegou o texto antigo dizendo "18515 de 21800 pessoas"; a correção entrou no
+  commit `2668a83` e passou a responder "18515 de 21800 pontos de boas práticas (84,9%), o equivalente a 218 pessoas".
+- Anexos: o servidor descarta o conteúdo e guarda só o nome ("Não leio o conteúdo de anexos"); nenhum arquivo vai a modelo.
+- Relatório: `Job.ref` opaco; `POST /reports/:id/download` emite ticket de 48 hex, uso único, 60 s;
+  `GET /downloads/:ref?ticket=` revalida dono e `authorizedReport`, envia o arquivo e o apaga ("Relatório baixado").
+  `pruneExports` mantém retenção de 7 dias; `/automations` só expõe `ref` quando há arquivo.
+- Auditoria em `/run/acs-state/deda-audit.jsonl`: ação, ator, estado, duração, correlação e escopo — nunca conteúdo.
+- Frontend [deda.tsx](../../apps/frontend/src/local/deda.tsx): anexo só valida extensão e envia o nome; "Baixar CSV"
+  pede confirmação humana e navega para a URL opaca com ticket.
+### Testes A–F
+40 testes nas duas suítes (`deda.test.ts` 25, `deda-insights.test.ts` 15), todos passando; suíte completa
+**187 passed, 16 skipped**; `tsc -p docker/tsconfig.pec-local.json` 0 erros no worktree limpo do commit.
+- A. Canário sintético fora de todo payload e entregue uma única vez (fetch interceptado nos dois adaptadores).
+- B. Sem sessão, outro dono ou sem exportação → 401/404; ticket de uso único.
+- C. Texto sensível e nome de anexo não disparam `fetch`; modelo local não recebe narrativa.
+- D. Histórico nominal não contamina o payload.
+- E. Operações tipadas, estado de relatório e contrato de métricas (supressão, 0%, NO_DATA, unidade por indicador).
+- F. Permissões humanas não alteram o payload do modelo.
+### Commits
+- `6348f06` — barreira única de modelos, métricas agregadas e download separado (base do artefato `7ef9…`).
+- `a375b12` — testes A–F consolidados (52 linhas de teste adicionais) e ajustes finais em `deda.ts`.
+- `2668a83` — métrica agregada na unidade de cada indicador e código sozinho como operação tipada.
+### Artefato reproduzível, instalação e rollback
+- Artefato construído de um worktree limpo e destacado no commit `2668a83` (`git worktree add --detach`,
+  `git status --porcelain` vazio), nunca do checkout com WIP de terceiros. Fingerprint do build, não só do HEAD.
+- Gate oficial `bash docker/test-pec-local.sh` com `SUS_ANALYTICS_ARTIFACT_VOLUME`: exit 0, 36 PASS.
+- Instalado `sus-analytics-web-anton254-artifact-bdb18b6a770ef301284f` sobre `release-1c5566691fd973b22aac`; `healthz=200`, `readyz=200`, volume montado em
+  `/app/dist`, manifesto `20261129T183607Z-1c556669-bdb18b6a.json`.
+- Rollback: `SUS_ANALYTICS_ROLLBACK=1 bash docker/up-local.sh` devolve `sus-analytics-web-anton254-artifact-7ef9141844821a4cba83` com `healthz=200`; a versão
+  nova é reinstalada e verificada em seguida. O estado fica em `/home/anton/.config/sus-analytics-web-anton254/`.
+### Verificação autenticada (sessão de teste autorizada, sem registrar nomes)
+- Orientação: "Como exporto o relatório de produção?" → `200`, `meta.model` ausente, resposta sobre Relatórios › Produção.
+- Métrica agregada: "Como está o C4 em agosto de 2026?" → `200`, sem modelo, números agregados na unidade certa.
+- Estado de relatório: resposta determinística, sem abrir arquivo.
+- Turno seguinte ("E o C5?") → operação de métrica, sem lista nominal.
+- O relatório do perfil de enfermagem depende de permissão de relatório; quando o perfil não tem o recurso, a rota
+  responde 403 e a Deda explica a permissão — o fluxo de ticket é exercitado pela suíte e pelo gate.
+### Reconciliação C2–C7
+C2/C3 conferem (97 pessoas/2520 pontos e 51/2497). C4–C7 divergem: C4 cartão 209 pessoas/17875 pontos × lista
+218/18515; C5 514/45800 × 530/47050; C6 450/32925 × 449/33600; C7 45,03 pontos (pesos A 20, B 30, C 30, D 20)
+com práticas A 391 × 393, B 77 = 77, C 560 × 576, D 124 × 126 (união 638). A divergência é de código: o
+predicado de elegibilidade do cartão e o da lista não são o mesmo. A métrica agregada da Deda para C4 respondeu
+21800 pontos/218 pessoas às 15:35, igual à lista, enquanto o cartão publica 20900/209 — o desalinhamento aparece
+também no caminho da Deda, que usa `loadIndicators`. Detalhes e limites em
+[reconciliação C2–C7](../13-saude-brasil-360/reconciliacao-c2-c7-2026-11-29.md).

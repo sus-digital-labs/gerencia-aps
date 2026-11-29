@@ -12,7 +12,7 @@ escrita, nenhum DML/DDL, nenhum nome de cidadão registrado neste documento: só
    contando linhas e somando `numerator` por linha.
 3. CSV: a exportação nominal é montada no navegador a partir das mesmas linhas da lista (não existe endpoint
    CSV nominal no servidor); a jornada Chromium do gate cobre o arquivo baixado.
-4. Medição: **29/11/2026, 15:12–15:16 (BRT)**. O cartão é servido pelo cache de 300 s do painel; a consulta
+4. Medição: **29/11/2026, 15:12–15:25 (BRT)** (listas de C2/C3 remedidas às 15:21–15:22; C5 remedido com páginas de 50 às 15:25). O cartão é servido pelo cache de 300 s do painel; a consulta
    registrada foi recalculada às `18:12:02Z` (`calculatedAt`).
 
 ## Unidades de cada indicador
@@ -24,23 +24,25 @@ Os indicadores não publicam a mesma unidade; comparar numerador/denominador sem
   pessoa (0–100, exibido como percentual). Pessoas elegíveis = denominador, não `denominador / 100`.
 - **C4, C5 e C6 (diabetes, hipertensão, pessoa idosa):** numerador e denominador em **pontos** (pessoa × 100
   pontos de boas práticas); pessoas elegíveis = `denominador / 100`; o valor é o percentual de pontos obtidos.
-- **C7 (prevenção do câncer):** o numerador é a **soma ponderada** das quatro práticas (30 + 20 + 20 + 30 = 100)
-  e o denominador é o peso total (100); o valor é o percentual ponderado. A lista sem filtro é a **união** de
-  pessoas elegíveis em pelo menos uma prática e não é comparável ao denominador 100.
+- **C7 (prevenção do câncer):** o numerador é a **soma ponderada** das quatro práticas, com os pesos reais do
+  código (`shared/indicator-practices.ts`): **A 20, B 30, C 30, D 20 = 100**; o denominador é o peso total (100);
+  o valor é o percentual ponderado. A lista sem filtro é a **união** de pessoas elegíveis em pelo menos uma
+  prática e não é comparável ao denominador 100.
 
 ## Resultado — cartão × lista no mesmo recorte
 
 | Indicador | Cartão: numerador / denominador → valor | Pessoas no cartão | Lista: linhas | Lista: soma de pontos | Resultado |
 |---|---|---|---|---|---|
-| C2 | 2520 / 97 → 26,0% (medição anterior) | 97 | 97 | — | Medição anterior; fonte indisponível agora |
-| C3 | 2497 / 51 → 49,0% (medição anterior) | 51 | 51 | — | Medição anterior; fonte indisponível agora |
+| C2 | 2520 / 97 → 26,0% | 97 | 97 | 2520 | Confere (lista remedida às 15:21) |
+| C3 | 2497 / 51 → 49,0% | 51 | 51 | 2497 | Confere (lista remedida às 15:22) |
 | C4 | 17875 / 20900 pontos → 85,5% | 209 | 218 | 18515 | **Diverge** (+9 pessoas, +640 pontos na lista) |
 | C5 | 45800 / 51400 pontos → 89,1% | 514 | 530 | 47050 | **Diverge** (+16 pessoas, +1250 pontos na lista) |
 | C6 | 32925 / 45000 pontos → 73,2% | 450 | 449 | 33600 | **Diverge** (−1 pessoa, +675 pontos na lista) |
-| C7 | 45,03 / 100 pesos → 45,0% | ver práticas | 638 (união) | — | **Diverge por prática** (abaixo) |
+| C7 | 45,03 pontos ponderados / 100 (pesos A 20, B 30, C 30, D 20) → 45,0% | ver práticas | 638 (união) | — | **Diverge por prática** (abaixo) |
 
-C2 e C3 responderam `API_UNAVAILABLE` nas consultas de 15:12; os valores da tabela são os da medição de 13h do
-mesmo dia, quando a fonte respondeu, e ficam registrados como **não revalidados nesta execução**.
+O cartão de C2 e C3 respondeu `API_UNAVAILABLE` às 15:12; os numeradores/denominadores da tabela são os da
+medição de 13h, quando a fonte respondeu. As **listas** foram remedidas às 15:21–15:22 e somam exatamente esses
+numeradores (2520 pontos em 97 linhas; 2497 em 51), por isso o resultado é **Confere** para C2/C3.
 
 C7 por prática (evidência "pessoas com cadastro local elegível" × lista filtrada por `practice=A|B|C|D`):
 
