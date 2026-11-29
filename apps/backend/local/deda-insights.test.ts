@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isVisitQuestion,
+  metricContract,
+  metricsAnswer,
+  MIN_AGGREGATE_DENOMINATOR,
+  operationFor,
   reportIntent,
+  reportStateAnswer,
   screenParams,
   reportAnswer,
   visitAnswer,
@@ -155,6 +160,55 @@ describe("Deda: perguntas com dados e links", () => {
       const answer = await visitAnswer(user, "Última visita do ACS João?", { cnes: "1111111", ine: "0000000002" });
       expect(answer.links).toHaveLength(0);
       expect(answer.content).not.toMatch(/Equipe|UBS/);
+      expect(queryPEC).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("operações tipadas e contrato de métricas agregadas", () => {
+    const meta = { code: "C4", name: "Diabetes", month: "2026-10", cnes: "1111111", ine: "0000000001" };
+
+    it("escolhe a operação por vocabulário fechado, sem texto livre", () => {
+      expect(operationFor("Como está o C4?")).toEqual({ kind: "metrics", code: "C4" });
+      expect(operationFor("Qual o resultado do indicador CVAT2?")).toEqual({ kind: "metrics", code: "CVAT2" });
+      expect(operationFor("Meus relatórios estão prontos?")).toEqual({ kind: "reportState" });
+      expect(operationFor("Como exporto o relatório de produção?")).toMatchObject({ kind: "report", intent: { kind: "producao" } });
+      expect(operationFor("Como agendo um relatório semanal?")).toEqual({ kind: "guidance", topic: "schedule" });
+      expect(operationFor("Quem é você?")).toEqual({ kind: "none" });
+      expect(operationFor("O que devo conferir primeiro nesta tela?")).toEqual({ kind: "none" });
+    });
+
+    it("distingue zero, ausência de fonte e recorte suprimido no contrato agregado", () => {
+      const zero = metricContract({ status: "READY", numerator: 0, denominator: 12, value: 0 }, meta);
+      expect(zero).toEqual(expect.objectContaining({ status: "READY", total: 12, numerator: 0, denominator: 12, percent: 0 }));
+      const empty = metricContract({ status: "NO_DATA", reason: "Sem denominador elegível no recorte de equipe, unidade e competência." }, meta);
+      expect(empty).toEqual(expect.objectContaining({ status: "NO_DATA", numerator: null, denominator: null, percent: null }));
+      const pending = metricContract({ status: "API_UNAVAILABLE" }, meta);
+      expect(pending.status).toBe("API_UNAVAILABLE");
+      expect(metricContract({ status: "MISSING_REQUIRED_CRITERIA" }, meta).status).toBe("MISSING_REQUIRED_CRITERIA");
+      const small = metricContract({ status: "READY", numerator: 1, denominator: MIN_AGGREGATE_DENOMINATOR - 1, value: 50 }, meta);
+      expect(small).toEqual(expect.objectContaining({ status: "SUPPRESSED", numerator: null, denominator: null, percent: null }));
+      // Contrato fechado: só os campos previstos, sem pessoa, identificador ou texto da fonte.
+      expect(Object.keys(zero).sort()).toEqual(["code", "denominator", "month", "name", "numerator", "percent", "reason", "scope", "source", "status", "target", "total"]);
+      expect(JSON.stringify(zero)).not.toMatch(/cns|nome|paciente/i);
+    });
+
+    it("lista o estado dos relatórios sem abrir nem resumir o conteúdo", () => {
+      const answer = reportStateAnswer([
+        { kind: "producao", month: "2026-10", status: "Relatório pronto para baixar", ready: true },
+        { kind: "bpa", month: "2026-10", status: "Agendado", ready: false },
+      ]);
+      expect(answer.content).toMatch(/relatórios recorrentes: 2/);
+      expect(answer.content).toMatch(/1 pronto para baixar/);
+      expect(answer.content).toMatch(/sem abrir nem resumir o conteúdo/);
+      expect(answer.links).toEqual([]);
+      expect(reportStateAnswer([]).content).toMatch(/Tarefas > Relatórios recorrentes/);
+    });
+
+    it("perfil PEC sem indicadores gerais recebe recusa determinística, sem consultar o PEC", async () => {
+      const user = userWith([{ cnes: "1111111", ine: "0000000001", resources: ["Indicadores"] }]);
+      const answer = await metricsAnswer(user, "C4", {});
+      expect(answer.content).toMatch(/não permite consultar indicadores/);
+      expect(answer.links).toEqual([]);
       expect(queryPEC).not.toHaveBeenCalled();
     });
   });

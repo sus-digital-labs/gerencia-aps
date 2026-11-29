@@ -158,8 +158,31 @@ try {
     return state.jobs.find(job => job.id === reportJob.id && job.lastRun);
   });
   assert.equal(reportState.status, "Relatório pronto para baixar");
-  assert.equal((await deda(`/reports/${reportJob.id}.csv`, "GET", undefined, nurseCookie)).status, 200);
-  assert.equal((await deda(`/reports/${reportJob.id}.csv`)).status, 404);
+  assert.match(reportState.ref, /^[0-9a-f]{32}$/);
+  // Estado operacional na conversa: sem abrir nem resumir o conteúdo do arquivo.
+  const stateTurn = await deda("/turns", "POST", { message: "Meus relatórios estão prontos?", path: "/relatorios" }, nurseCookie);
+  assert.equal(stateTurn.status, 200);
+  const stateReply = (await stateTurn.json()).message;
+  assert.equal(stateReply.meta.source, "pec");
+  assert.match(stateReply.content, /relatórios recorrentes/);
+  assert.doesNotMatch(stateReply.content, /,CNS|\bCNS\b/);
+  // Anexo não é lido: a resposta é determinística e o conteúdo não entra na conversa.
+  const attachTurn = await deda("/turns", "POST", { message: "Resuma este arquivo.\n\n[Anexo: sintetico.csv]\nCANARIO-QA-ANEXO,123", path: "/relatorios" }, nurseCookie);
+  assert.equal(attachTurn.status, 200);
+  const attachReply = await attachTurn.json();
+  assert.match(attachReply.message.content, /Não leio o conteúdo de anexos/);
+  const attachSaved = await (await deda(`/conversations/${attachReply.conversationId}`, "GET", undefined, nurseCookie)).text();
+  assert.doesNotMatch(attachSaved, /CANARIO-QA-ANEXO/);
+  // Download em canal separado: confirmação humana, ticket de uso único e referência opaca.
+  const confirm = await deda(`/reports/${reportJob.id}/download`, "POST", undefined, nurseCookie);
+  assert.equal(confirm.status, 200);
+  const { ticket } = await confirm.json();
+  assert.match(ticket, /^[0-9a-f]{48}$/);
+  const download = await deda(`/downloads/${reportState.ref}?ticket=${ticket}`, "GET", undefined, nurseCookie);
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-type") ?? "", /text\/csv/);
+  assert.equal((await deda(`/downloads/${reportState.ref}?ticket=${ticket}`, "GET", undefined, nurseCookie)).status, 404);
+  assert.equal((await deda(`/downloads/${reportState.ref}?ticket=qualquer`)).status, 404);
   const activity = await deda("/activities", "POST", { title: "Revisar indicadores da unidade", dueAt: "2025-11-01T12:00:00.000Z", cadence: "once" }, nurseCookie);
   assert.equal(activity.status, 201);
   const activityId = (await activity.json()).id;

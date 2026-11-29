@@ -25,7 +25,7 @@ type Tab = "chat" | "tarefas" | "notas";
 type Mode = "correcoes" | "suporte" | null;
 /** O que fazer depois que a pessoa confirma descartar os componentes marcados. */
 type Pending = { kind: "close" } | { kind: "leave" } | { kind: "switch"; next: Exclude<Mode, null> };
-type Job = { id: string; kind: string; cnes: string; month: string; cadence: string; status?: string; file?: string; lastRun?: string };
+type Job = { id: string; kind: string; cnes: string; month: string; cadence: string; status?: string; file?: string; ref?: string; lastRun?: string };
 type Activity = { id: string; title: string; dueAt: string; cadence: string; done: boolean };
 type Team = { cnes: string; unitName: string; ine: string };
 /** failed: a pergunta não chegou ao servidor; fica na conversa com "Tentar de novo" e "Editar". */
@@ -197,15 +197,17 @@ function Composer({ onSend, disabled, placeholder, onError, draft }: { onSend: (
     const text = input.trim();
     if (!text || disabled) return;
     setInput(""); setAttachment(null);
-    onSend(attachment ? `${text}\n\n[Anexo: ${attachment.name}]\n${attachment.text}`.slice(0, 2000) : text);
+    // O conteúdo do arquivo nunca sai do navegador: só o nome, e o servidor responde sem chamar modelo.
+    onSend(attachment ? `${text}\n\n[Anexo: ${attachment.name}]`.slice(0, 2000) : text);
   }
   function key(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !touch && !coarsePointer()) { event.preventDefault(); send(); }
   }
-  async function attach(item: File | undefined) {
+  function attach(item: File | undefined) {
     if (!item) return;
-    try { setAttachment({ name: item.name, text: (await item.text()).slice(0, 1500) }); }
-    catch { onError(`Não foi possível ler ${item.name}`); }
+    // Só o nome: nenhum byte do arquivo é lido, guardado ou enviado.
+    if (!/\.(txt|md|csv)$/i.test(item.name)) { onError("Envie apenas arquivos .txt, .md ou .csv."); return; }
+    setAttachment({ name: item.name, text: "" });
   }
   return <div className="deda-composer">
     <textarea ref={box} rows={1} value={input} onChange={event => setInput(event.target.value)} onKeyDown={key} maxLength={2000}
@@ -333,6 +335,14 @@ function DedaTasks({ open, onError }: { open: boolean; onError: (message: string
     event.preventDefault();
     if (selectedKind) await act("/reports", "POST", { kind: selectedKind, cnes, month: month || thisMonth(), cadence });
   }
+  // Download em canal separado: confirmação humana no servidor, ticket curto de uso único e URL opaca.
+  async function download(job: Job) {
+    if (!job.ref) return;
+    try {
+      const { ticket } = await request<{ ticket: string }>(`/reports/${job.id}/download`, "POST");
+      window.location.assign(`/api/local/deda/downloads/${encodeURIComponent(job.ref)}?ticket=${encodeURIComponent(ticket)}`);
+    } catch (failure) { onError(failureText(failure)); }
+  }
   async function addActivity(event: FormEvent) {
     event.preventDefault();
     if (await act("/activities", "POST", { title: activity, dueAt: new Date(dueAt).toISOString(), cadence: activityCadence })) { setActivity(""); setDueAt(""); }
@@ -363,7 +373,7 @@ function DedaTasks({ open, onError }: { open: boolean; onError: (message: string
     </form> : <p className="deda-dim" role="status">O seu perfil não tem relatórios liberados para exportação recorrente.</p>}
     {jobs.map(job => <article key={job.id} className="deda-card"><p>{reportKinds.find(([value]) => value === job.kind)?.[1]} · {job.month} · {job.cadence === "daily" ? "diário" : "semanal"}</p>
       <small>{job.status ?? "Agendado"}</small>
-      <div className="deda-card-actions">{job.file && <a href={`/api/local/deda/reports/${job.id}.csv`}><Download size={14} aria-hidden="true" /> Baixar CSV</a>}
+      <div className="deda-card-actions">{job.file && job.ref && <button type="button" className="deda-link" onClick={() => void download(job)}><Download size={14} aria-hidden="true" /> Baixar CSV</button>}
         <ConfirmButton label="Remover" ariaLabel="Remover o relatório recorrente" onConfirm={() => void act(`/reports/${job.id}`, "DELETE")} /></div></article>)}
   </section>;
 }

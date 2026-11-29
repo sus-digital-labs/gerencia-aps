@@ -11,12 +11,14 @@ import {
   sanitizedAnswer, screenContext, takeModelQuota, withoutPersonalData,
 } from "./deda";
 import { requestContext } from "./request-context";
+import { metricContract, operationFor, reportStateAnswer } from "./deda-insights";
 import type { LocalPrincipal } from "./users";
 import {
   DedaHttpError, dedaRequestWithTimeout, failureText, sanitizedClientMessage,
 } from "@/local/deda";
 
 const memState = vi.hoisted(() => new Map<string, string>());
+const auditLines = vi.hoisted(() => [] as string[]);
 const isStatePath = (target: unknown) => typeof target === "string" && target.startsWith("/run/acs-state/");
 
 vi.mock("node:fs", async importOriginal => {
@@ -54,6 +56,10 @@ vi.mock("node:fs/promises", async importOriginal => {
     },
     readFile: (async (target: Parameters<typeof actual.readFile>[0], options?: Parameters<typeof actual.readFile>[1]) =>
       isStatePath(target) ? (memState.get(String(target)) ?? "") : actual.readFile(target, options as never)) as typeof actual.readFile,
+    appendFile: async (target: Parameters<typeof actual.appendFile>[0], data: Parameters<typeof actual.appendFile>[1]) => {
+      if (isStatePath(target)) { auditLines.push(String(data)); return; }
+      return actual.appendFile(target, data);
+    },
   };
 });
 
@@ -62,6 +68,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   memState.clear();
+  auditLines.length = 0;
   while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
   for (const key of ["SUS_DEDA_MODEL_URL", "SUS_DEDA_PROVIDER", "SUS_DEDA_API_KEY_FILE", "SUS_DEDA_USER_HOURLY", "SUS_DEDA_MAX_CONCURRENT"]) delete process.env[key];
 });
@@ -126,6 +133,9 @@ describe("Deda no perfil local", () => {
       expect(input.model).toBe("qwen3:8b");
       expect(input.options.num_predict).toBe(200);
       expect(input.messages[0].content).toMatch(/Não invente dados/);
+      // O modelo local também recebe só a pergunta canônica: nada de texto livre nem histórico.
+      expect(input.messages).toHaveLength(2);
+      expect(input.messages[1]).toEqual({ role: "user", content: "Como consultar um indicador e sua metodologia?" });
       return { ok: true, json: async () => ({ message: { content: "Veja o backend em /srv/projects" } }) };
     });
     vi.stubGlobal("fetch", mock);
@@ -199,28 +209,26 @@ describe("Deda no perfil local", () => {
       expect(containsNominalOrClinicalContent("Onde vejo o indicador C1?")).toBe(false);
     });
 
-    it("mantém nome e narrativa clínica no modelo local", async () => {
+    it("não envia nome nem narrativa clínica a nenhum modelo, nem ao local", async () => {
       remote();
       process.env.SUS_DEDA_MODEL_URL = "http://model.test";
-      const calls: { url: string; body: string }[] = [];
-      vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
-        calls.push({ url, body: String(init.body) });
-        return { ok: true, json: async () => ({ message: { content: "Abra Relatórios no menu." } }) };
-      }));
+      const mock = vi.fn();
+      vi.stubGlobal("fetch", mock);
       const question = "Maria Silva tem 62 anos, hipertensa, glicemia 180. Como exporto o relatório de produção?";
       const answer = await modelAnswer([{ id: "1", role: "user", content: question, at: "" }], "/relatorios", admin);
-      expect(calls.map(call => call.url)).toEqual(["http://model.test/api/chat"]);
-      expect(JSON.parse(calls[0].body).messages.at(-1).content).toBe(question);
-      expect(answer).toBe("Abra Relatórios no menu.");
+      // O fallback anterior mandava o texto integral ao Ollama; agora nenhum adaptador é chamado.
+      expect(mock).not.toHaveBeenCalled();
+      expect(answer).toMatch(/Não envio nomes, informações clínicas nem conteúdo de relatórios/);
+      expect(answer).not.toContain("Maria Silva");
+      expect(answer).toMatch(/Relatórios/);
     });
 
-    it("sem modelo local, conteúdo clínico recebe orientação de privacidade e nada sai", async () => {
-      remote();
+    it("sem modelo configurado, texto clínico recebe a mesma orientação determinística", async () => {
       const mock = vi.fn();
       vi.stubGlobal("fetch", mock);
       const answer = await modelAnswer([{ id: "1", role: "user", content: "Maria Silva tem hipertensão e glicemia alta. Onde vejo relatórios?", at: "" }], "/relatorios", admin);
       expect(mock).not.toHaveBeenCalled();
-      expect(answer).toMatch(/Não envio nomes nem informações clínicas/);
+      expect(answer).toMatch(/Não envio nomes, informações clínicas/);
       expect(answer).toMatch(/Relatórios/);
     });
 
@@ -228,13 +236,16 @@ describe("Deda no perfil local", () => {
       remote();
       process.env.SUS_DEDA_MODEL_URL = "http://model.test";
       const urls: string[] = [];
-      vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-        urls.push(url);
+      const bodies: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+        urls.push(url); bodies.push(String(init.body));
         if (url.includes("z.ai")) return { ok: false, json: async () => ({}) };
         return { ok: true, json: async () => ({ message: { content: "Sou o GLM-4.5, criado pela Zhipu AI." } }) };
       }));
       const answer = await modelAnswer([{ id: "1", role: "user", content: "Quem é você?", at: "" }], "/", admin);
       expect(urls).toEqual(["https://api.z.ai/api/paas/v4/chat/completions", "http://model.test/api/chat"]);
+      expect(JSON.parse(bodies[1]).messages[1]).toEqual({ role: "user", content: "Quem é você?" });
+      expect(JSON.parse(bodies[1]).messages).toHaveLength(2);
       expect(answer).not.toMatch(/GLM|Zhipu|Qwen/i);
       expect(sanitizedAnswer("Eu sou o Qwen, da Alibaba")).toMatch(/menu do aplicativo/);
     });
@@ -259,9 +270,12 @@ describe("Deda no perfil local", () => {
       remote();
       process.env.SUS_DEDA_MODEL_URL = "http://model.test";
       const urls: string[] = [];
-      vi.stubGlobal("fetch", vi.fn(async (url: string) => { urls.push(url); return { ok: true, json: async () => ({ message: { content: "Abra Relatórios." } }) }; }));
+      const bodies: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => { urls.push(url); bodies.push(String(init.body)); return { ok: true, json: async () => ({ message: { content: "Abra Relatórios." } }) }; }));
       expect(await modelAnswer([{ id: "1", role: "user", content: "Onde vejo relatórios?", at: "" }], "/", admin, { remote: false })).toBe("Abra Relatórios.");
       expect(urls).toEqual(["http://model.test/api/chat"]);
+      expect(JSON.parse(bodies[0]).messages).toHaveLength(2);
+      expect(JSON.parse(bodies[0]).messages[1]).toEqual({ role: "user", content: "Como consultar os relatórios do aplicativo?" });
     });
 
     it("remove CPF, CNS, e-mail e telefone sem tocar em CNES, INE e competência", () => {
@@ -415,6 +429,182 @@ describe("Deda no perfil local", () => {
         releaseFirstFetch?.();
       } finally {
         await new Promise<void>(resolve => server.close(() => resolve()));
+      }
+    });
+  });
+
+  describe("política definitiva: nenhum modelo recebe dado individual ou conteúdo de relatório", () => {
+    const admin: LocalPrincipal = { id: "admin-1", name: "Gestor", email: "g@example.test", role: "admin", cnes: null, profession: null };
+    const canary = "CANARIO-RELATORIO-SINTETICO-9f3a";
+    const jobId = "11111111-1111-4111-8111-111111111111";
+    const ref = "a".repeat(32);
+    type Reply = { status: number; body: string };
+    function seedReport(owner: string) {
+      memState.set("/run/acs-state/deda.json", JSON.stringify({
+        conversations: [], activities: [], support: [], notes: [],
+        jobs: [{ id: jobId, owner, kind: "producao", cnes: "1111111", month: "2026-10", cadence: "weekly",
+          nextRun: "2099-01-01T00:00:00.000Z", status: "Relatório pronto para baixar", file: jobId, ref }],
+      }));
+      memState.set(`/run/acs-state/deda-exports/${jobId}.csv`, `nome,cns,desfecho\n${canary},898001000000001,hipertensao\n`);
+    }
+    function call(port: number, method: string, path: string, body?: unknown): Promise<Reply> {
+      return new Promise((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port, path, method,
+          headers: body ? { "Content-Type": "application/json" } : {} }, res => {
+          let data = ""; res.on("data", chunk => { data += chunk; });
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: data }));
+        });
+        req.on("error", reject);
+        req.end(body ? JSON.stringify(body) : undefined);
+      });
+    }
+    async function withServer(current: () => LocalPrincipal | undefined, run: (port: number) => Promise<void>) {
+      const app = express();
+      mountDedaRoutes(app, current, () => true);
+      const server = http.createServer(app);
+      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+      try { await run((server.address() as { port: number }).port); }
+      finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+    }
+
+    it("A. relatório com canário fica fora de todo payload de modelo e chega só à pessoa, uma vez", async () => {
+      seedReport("admin-1");
+      const dir = mkdtempSync(join(tmpdir(), "deda-"));
+      tempDirs.push(dir);
+      writeFileSync(join(dir, "key"), "chave-sintetica\n");
+      process.env.SUS_DEDA_PROVIDER = "zhipu";
+      process.env.SUS_DEDA_API_KEY_FILE = join(dir, "key");
+      const payloads: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+        payloads.push(String(init.body));
+        return { ok: true, json: async () => ({ choices: [{ message: { content: "Abra Relatórios e ajuste os filtros." } }] }) };
+      }));
+      await withServer(() => admin, async port => {
+        const turn = await call(port, "POST", "/api/local/deda/turns", { message: "Quem é você?", path: "/relatorios" });
+        expect(turn.status).toBe(200);
+        expect(payloads).toHaveLength(1);
+        expect(payloads[0]).not.toContain(canary);
+        expect(payloads[0]).not.toContain("898001000000001");
+        expect(turn.body).not.toContain(canary);
+        // Estado do relatório: determinístico, sem abrir o arquivo e sem chamar modelo.
+        const state = await call(port, "POST", "/api/local/deda/turns", { message: "Meus relatórios estão prontos?", path: "/relatorios" });
+        expect(state.body).toContain("pronto para baixar");
+        expect(state.body).not.toContain(canary);
+        expect(payloads).toHaveLength(1);
+        // Download: confirmação humana, ticket curto de uso único e referência opaca.
+        const confirm = await call(port, "POST", `/api/local/deda/reports/${jobId}/download`);
+        expect(confirm.status).toBe(200);
+        const { ticket } = JSON.parse(confirm.body) as { ticket: string };
+        expect(ticket).toMatch(/^[0-9a-f]{48}$/);
+        const file = await call(port, "GET", `/api/local/deda/downloads/${ref}?ticket=${ticket}`);
+        expect(file.status).toBe(200);
+        expect(file.body).toContain(canary);
+        const again = await call(port, "GET", `/api/local/deda/downloads/${ref}?ticket=${ticket}`);
+        expect(again.status).toBe(404);
+      });
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(auditLines.join("")).not.toContain(canary);
+      expect(auditLines.join("")).toMatch(/report\.download/);
+    });
+
+    it("B. sem sessão humana o assistente não baixa; outro dono e perfil sem exportação também não", async () => {
+      seedReport("admin-1");
+      await withServer(() => undefined, async port => {
+        expect((await call(port, "GET", `/api/local/deda/downloads/${ref}?ticket=x`)).status).toBe(401);
+        expect((await call(port, "POST", `/api/local/deda/reports/${jobId}/download`)).status).toBe(401);
+      });
+      await withServer(() => ({ ...admin, id: "admin-2" }), async port => {
+        expect((await call(port, "POST", `/api/local/deda/reports/${jobId}/download`)).status).toBe(404);
+      });
+      seedReport("acs-1");
+      const acs: LocalPrincipal = { id: "acs-1", name: "ACS", email: null, role: "user", cnes: "1111111", profession: "ACS",
+        permissions: [...DEFAULT_RBAC_MATRIX.acs] };
+      await withServer(() => acs, async port => {
+        expect((await call(port, "POST", `/api/local/deda/reports/${jobId}/download`)).status).toBe(404);
+      });
+    });
+
+    it("C. texto sensível e anexo respondem determinístico, sem fallback e sem gravar conteúdo", async () => {
+      const mock = vi.fn();
+      vi.stubGlobal("fetch", mock);
+      await withServer(() => admin, async port => {
+        const turn = await call(port, "POST", "/api/local/deda/turns", { message: "Maria Silva, CPF 123.456.789-09, hipertensa, glicemia 180. Como exporto o relatório?", path: "/relatorios" });
+        expect(turn.status).toBe(200);
+        expect(mock).not.toHaveBeenCalled();
+        expect(turn.body).toMatch(/Não envio nomes/);
+        expect(turn.body).not.toContain("Maria Silva");
+        const attach = await call(port, "POST", "/api/local/deda/turns", { message: "Resuma este arquivo.\n\n[Anexo: relatorio.csv]\nnome,cns\nCANARIO-ANEXO,123", path: "/relatorios" });
+        expect(attach.status).toBe(200);
+        expect(attach.body).toMatch(/Não leio o conteúdo de anexos/);
+        expect(attach.body).not.toContain("CANARIO-ANEXO");
+        expect(mock).not.toHaveBeenCalled();
+      });
+      expect(memState.get("/run/acs-state/deda.json") ?? "").not.toContain("CANARIO-ANEXO");
+    });
+
+    it("D. histórico com conteúdo nominal não contamina o próximo turno", async () => {
+      memState.set("/run/acs-state/deda.json", JSON.stringify({ conversations: [{ id: "c1c1c1c1-1111-4111-8111-111111111111", owner: "admin-1", title: "Histórico",
+        updatedAt: new Date().toISOString(), messages: [
+          { id: "m1", role: "assistant", content: `Lista nominal: ${canary}`, at: new Date().toISOString() },
+          { id: "m2", role: "user", content: "Maria Silva tem diabetes.", at: new Date().toISOString() },
+        ] }], jobs: [], activities: [], support: [], notes: [] }));
+      const dir = mkdtempSync(join(tmpdir(), "deda-"));
+      tempDirs.push(dir);
+      writeFileSync(join(dir, "key"), "chave-sintetica\n");
+      process.env.SUS_DEDA_PROVIDER = "zhipu";
+      process.env.SUS_DEDA_API_KEY_FILE = join(dir, "key");
+      const payloads: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+        payloads.push(String(init.body));
+        return { ok: true, json: async () => ({ choices: [{ message: { content: "Abra Relatórios." } }] }) };
+      }));
+      await withServer(() => admin, async port => {
+        const turn = await call(port, "POST", "/api/local/deda/turns", { conversationId: "c1c1c1c1-1111-4111-8111-111111111111", message: "Quem é você?", path: "/relatorios" });
+        expect(turn.status).toBe(200);
+        expect(payloads).toHaveLength(1);
+        expect(payloads[0]).not.toContain(canary);
+        expect(payloads[0]).not.toContain("Maria Silva");
+        expect(payloads[0]).not.toContain("Lista nominal");
+        expect(JSON.parse(payloads[0]).messages).toHaveLength(2);
+      });
+    });
+
+    it("E. orientação, métricas agregadas e estado continuam úteis", () => {
+      expect(operationFor("Como está o C4?").kind).toBe("metrics");
+      expect(operationFor("Meus relatórios estão prontos?").kind).toBe("reportState");
+      expect(operationFor("Como exporto o relatório de produção?")).toEqual({ kind: "report", intent: expect.objectContaining({ kind: "producao" }) });
+      expect(reportStateAnswer([{ kind: "producao", month: "2026-10", status: "Relatório pronto para baixar", ready: true }]).content).toMatch(/1 pronto/);
+      const meta = { code: "C4", name: "Diabetes", month: "2026-10", cnes: "1111111", ine: "0000000001" };
+      const zero = metricContract({ status: "READY", numerator: 0, denominator: 12, value: 0 }, meta);
+      expect(zero).toMatchObject({ status: "READY", numerator: 0, denominator: 12, percent: 0 });
+      const empty = metricContract({ status: "NO_DATA" }, meta);
+      expect(empty).toMatchObject({ status: "NO_DATA", percent: null, denominator: null });
+      const small = metricContract({ status: "READY", numerator: 1, denominator: 3, value: 33.3 }, meta);
+      expect(small).toMatchObject({ status: "SUPPRESSED", numerator: null, denominator: null, percent: null });
+      expect(metricContract({ status: "API_UNAVAILABLE" }, meta).status).toBe("API_UNAVAILABLE");
+    });
+
+    it("F. permissões humanas amplas não ampliam o contrato do modelo", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "deda-"));
+      tempDirs.push(dir);
+      writeFileSync(join(dir, "key"), "chave-sintetica\n");
+      process.env.SUS_DEDA_PROVIDER = "zhipu";
+      process.env.SUS_DEDA_API_KEY_FILE = join(dir, "key");
+      const payloads: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+        payloads.push(String(init.body));
+        return { ok: true, json: async () => ({ choices: [{ message: { content: "Abra Relatórios." } }] }) };
+      }));
+      const basic: LocalPrincipal = { ...admin, id: "u-basic", role: "user", permissions: [...DEFAULT_RBAC_MATRIX.enfermeiro] };
+      await modelAnswer([{ id: "1", role: "user", content: "Como exporto o relatório de produção?", at: "" }], "/relatorios", basic);
+      await modelAnswer([{ id: "1", role: "user", content: "Como exporto o relatório de produção?", at: "" }], "/relatorios", admin);
+      expect(payloads).toHaveLength(2);
+      const [first, second] = payloads.map(body => (JSON.parse(body) as { messages: unknown[] }).messages);
+      expect(first[1]).toEqual({ role: "user", content: "Como exportar o relatório de produção em CSV?" });
+      expect(second[1]).toEqual(first[1]);
+      for (const body of payloads) {
+        const messages = (JSON.parse(body) as { messages: { role: string; content: string }[] }).messages;
+        expect(messages[1].content).not.toMatch(/cnes|ine|superadmin|admin-1|1111111|Maria|hipertens/i);
       }
     });
   });

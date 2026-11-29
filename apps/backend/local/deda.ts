@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import type { Express, Request, Response } from "express";
 import express from "express";
 import { z } from "zod";
@@ -21,7 +21,9 @@ type Message = { id: string; role: "user" | "assistant"; content: string; at: st
 type Note = { id: string; owner: string; content: string; dueOn?: string; createdAt: string };
 type Conversation = { id: string; owner: string; title: string; messages: Message[]; updatedAt: string };
 type Job = { id: string; owner: string; kind: z.infer<typeof reportKindSchema>; cnes: string; ine?: string;
-  month: string; cadence: "daily" | "weekly"; nextRun: string; lastRun?: string; status?: string; file?: string };
+  month: string; cadence: "daily" | "weekly"; nextRun: string; lastRun?: string; status?: string; file?: string;
+  /** Referência opaca do arquivo: só o servidor resolve, e só depois de nova confirmação da pessoa. */
+  ref?: string };
 type Activity = { id: string; owner: string; title: string; dueAt: string; cadence: "once" | "daily" | "weekly"; done: boolean };
 type ComponentRef = { tag: string; selector: string };
 type StyleEdit = z.infer<typeof editProposalSchema>;
@@ -147,6 +149,35 @@ function safePath(value: string | undefined) {
   return /^\/[a-zA-Z0-9/_-]{0,179}$/.test(path) ? path : "/";
 }
 function publicError(res: Response, status = 503) { res.status(status).json({ message: "Deda está temporariamente indisponível. Tente novamente." }); }
+
+/* ---------- Auditoria local e canal de download ---------- */
+
+const auditPath = "/run/acs-state/deda-audit.jsonl";
+export type AuditEntry = { at: string; action: string; actor: string; status: string; ms: number; correlation: string;
+  scope?: { cnes?: string; ine?: string }; kind?: string };
+/**
+ * Trilha local sem conteúdo: ação, ator, escopo, tipo, estado, duração e correlação. Nunca grava texto da pessoa,
+ * nome, linha de relatório ou bytes de arquivo; uma falha de auditoria não derruba o turno.
+ */
+export async function audit(entry: Omit<AuditEntry, "at">) {
+  try { await appendFile(auditPath, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`, { mode: 0o600 }); }
+  catch { /* a auditoria é acessória; o turno segue */ }
+}
+type Ticket = { jobId: string; owner: string; expires: number };
+const downloadTickets = new Map<string, Ticket>();
+/** Ticket de uso único, curto, emitido só depois da confirmação humana e ligado ao dono e ao relatório. */
+export function issueDownloadTicket(job: { id: string }, owner: string, now = Date.now()) {
+  const ticket = randomBytes(24).toString("hex");
+  downloadTickets.set(ticket, { jobId: job.id, owner, expires: now + 60_000 });
+  if (downloadTickets.size > 2000) for (const [key, value] of downloadTickets) if (value.expires < now) downloadTickets.delete(key);
+  return ticket;
+}
+export function takeDownloadTicket(ticket: string, owner: string, jobId: string, now = Date.now()) {
+  const value = downloadTickets.get(ticket);
+  if (!value) return false;
+  downloadTickets.delete(ticket);
+  return value.owner === owner && value.jobId === jobId && value.expires >= now;
+}
 export function sanitizedAnswer(value: string) {
   if (/(?:\/(?:srv|home|run|etc|var|usr)\/|https?:\/\/|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:TypeError|ReferenceError|SyntaxError|RangeError|Error):|\bat\s+[\w$.<>]+\s+\([^)]+:\d+:\d+\)|\bat\s+async\b|postgres(?:ql)?|localhost|\b(?:API|backend|container|token|chave de acesso|infraestrutura|servidor|banco de dados|modelo de linguagem|endpoint|porta|SQL|cache|Docker|rede interna|Alibaba|Meta AI)\b|\b(?:Ollama|GLM|ChatGLM|Zhipu|bigmodel|Qwen|OpenAI|GPT|Llama|Claude|Anthropic|Gemini|DeepSeek)[\w.:-]*\b|\bz\.ai\b|智谱|清华)/i.test(value)) {
     return "Posso orientar você pelo menu do aplicativo. Diga qual tela ou tarefa deseja usar, e descrevo os passos disponíveis.";
@@ -276,15 +307,17 @@ export function remoteProductQuestion(question: string): string | null {
   }
   return best?.question ?? null;
 }
-/** Local recebe o texto integral (dado autorizado); externo recebe só a pergunta canônica e nunca o histórico. */
-function outboundMessages(provider: Provider, system: string, history: Message[], remoteQuestion?: string) {
-  if (provider.kind === "remote") {
-    return [{ role: "system", content: system }, { role: "user", content: remoteQuestion ?? "" }];
-  }
-  return [{ role: "system", content: system }, ...history.slice(-12).map(m => ({ role: m.role, content: m.content }))];
+/**
+ * Fronteira única de saída, aplicada antes de qualquer adaptador (API externa ou modelo local): o payload tem só o
+ * prompt estrutural do produto e uma única pergunta canônica. Nunca leva histórico, texto livre, nome, narrativa
+ * clínica, linha de relatório, identificador, URL de arquivo ou resultado de ferramenta. A função é a mesma para
+ * todos os provedores justamente para que nenhum deles ganhe um caminho alternativo.
+ */
+export function outboundMessages(system: string, canonical: string): { role: "system" | "user"; content: string }[] {
+  return [{ role: "system", content: system }, { role: "user", content: canonical }];
 }
-async function ask(provider: Provider, model: string, system: string, history: Message[], complex: boolean, signal: AbortSignal, remoteQuestion?: string) {
-  const messages = outboundMessages(provider, system, history, remoteQuestion);
+async function ask(provider: Provider, model: string, system: string, canonical: string, complex: boolean, signal: AbortSignal) {
+  const messages = outboundMessages(system, canonical);
   if (provider.kind === "remote") {
     const key = readFileSync(provider.keyFile, "utf8").trim();
     if (!key) throw new Error("model unavailable");
@@ -328,7 +361,11 @@ export function takeModelQuota(owner: string, now = Date.now()) {
 function publicMessage(message: Message): Message {
   return message.meta?.model ? { ...message, meta: { ...message.meta, model: DEDA_PUBLIC_NAME } } : message;
 }
-/** remote: false quando a pessoa passou do teto da hora; a pergunta segue só para o modelo local, sem custo. */
+/**
+ * remote: false quando a pessoa passou do teto da hora; a pergunta canônica segue só para o modelo local, sem custo.
+ * Sem pergunta canônica (texto livre, nome, narrativa clínica, conteúdo de relatório, anexo), nenhum modelo é
+ * chamado: a resposta é determinística, montada pelo servidor.
+ */
 export async function modelAnswer(
   history: Message[],
   pathname: string,
@@ -338,6 +375,11 @@ export async function modelAnswer(
   const question = history.at(-1)?.content ?? "";
   if (scheduleQuestion.test(question)) {
     return "Para consultar um relatório agora, abra Relatórios no menu do aplicativo. Para criar um CSV recorrente, abra a Deda IA no canto inferior direito e entre em Tarefas > Relatórios recorrentes. Escolha o tipo, a unidade permitida, a competência e a repetição diária ou semanal; depois clique em Criar relatório. Quando aparecer ‘Relatório pronto para baixar’, use Baixar CSV nessa mesma aba.";
+  }
+  // A fronteira vale antes de qualquer adaptador: só a pergunta canônica da allowlist pode sair.
+  const canonical = remoteProductQuestion(question);
+  if (!canonical) {
+    return `Não envio nomes, informações clínicas nem conteúdo de relatórios para modelos de IA. Nesta tela: ${guide(pathname)}\n\nDiga qual tela ou tarefa do aplicativo deseja usar, ou peça um indicador específico (por exemplo, "como está o C4?").`;
   }
   const providers = [remote ? remoteProvider() : null, localProvider()].filter((item): item is Provider => Boolean(item));
   if (!providers.length) return `Nesta tela: ${guide(pathname)}\n\nPara uma dúvida mais específica, descreva a tarefa que deseja realizar.`;
@@ -352,22 +394,15 @@ export async function modelAnswer(
   requestSignal?.addEventListener("abort", onAbort, { once: true });
   const timeout = setTimeout(() => controller.abort(new Error("timeout")), 120_000);
   try {
-    // A API externa responde primeiro, mas só recebe a pergunta canônica da allowlist e nenhum histórico.
-    // Conteúdo nominal/clínico ou fora do catálogo fica no modelo local (tratamento autorizado no servidor).
+    // A API externa responde primeiro; os dois adaptadores recebem exatamente o mesmo payload canônico e nenhum histórico.
     let failure: unknown = new Error("model unavailable");
-    let keptLocal = false;
     for (const provider of providers) {
       try {
-        const canonical = provider.kind === "remote" ? remoteProductQuestion(question) : undefined;
-        if (provider.kind === "remote" && !canonical) { keptLocal = true; continue; }
-        return sanitizedAnswer(await ask(provider, modelFor(provider, complex), system, history, complex, controller.signal, canonical ?? undefined));
+        return sanitizedAnswer(await ask(provider, modelFor(provider, complex), system, canonical, complex, controller.signal));
       }
       catch (error) { failure = error; if (controller.signal.aborted) break; }
     }
     if (controller.signal.aborted) throw failure;
-    if (keptLocal && remoteProvider() && !localProvider()) {
-      return `Não envio nomes nem informações clínicas para fora do servidor. Nesta tela: ${guide(pathname)}\n\nDiga qual tela ou tarefa do aplicativo deseja usar, e descrevo os passos disponíveis.`;
-    }
     throw failure;
   } finally {
     clearTimeout(timeout);
@@ -380,6 +415,23 @@ export function authorizedReport(user: LocalPrincipal, kind: string, cnes: strin
   if (!(reportKinds as readonly string[]).includes(kind) || !satisfies(user.permissions, reportRequirement(kind as ReportKindKey, {}, true))) return false;
   return authorizeResourceScope(user, `/local/reports/${kind}`, { cnes, ine }).allowed;
 }
+/** Arquivo temporário do relatório: some depois do download e, de qualquer forma, em 7 dias. */
+export const EXPORT_RETENTION_MS = 7 * 86_400_000;
+let lastPrune = 0;
+export async function pruneExports(now = Date.now()) {
+  let names: string[] = [];
+  try { names = await readdir(exportsDir); } catch { return; }
+  for (const name of names) {
+    if (!/^[0-9a-f-]{36}\.csv$/.test(name)) continue;
+    try { const info = await stat(`${exportsDir}/${name}`); if (now - info.mtimeMs > EXPORT_RETENTION_MS) await unlink(`${exportsDir}/${name}`); }
+    catch { /* já removido */ }
+  }
+}
+async function pruneExportsIfDue(now = Date.now()) {
+  if (now - lastPrune < 3_600_000) return;
+  lastPrune = now;
+  await pruneExports(now);
+}
 async function executeJob(job: Job) {
   const user = job.owner === "superadmin" ? { role: "admin" } as LocalPrincipal : await localPrincipalById(job.owner);
   if (!user || !authorizedReport(user, job.kind, job.cnes, job.ine)) throw new Error("Acesso precisa de revisão");
@@ -389,12 +441,14 @@ async function executeJob(job: Job) {
   await mkdir(exportsDir, { mode: 0o700, recursive: true });
   await writeFile(`${exportsDir}/${job.id}.csv`, reportsCsv(report), { mode: 0o600 });
   job.file = job.id;
+  job.ref = randomBytes(16).toString("hex");
 }
 let jobsRunning = false;
 async function runDueJobs() {
   if (jobsRunning) return;
   jobsRunning = true;
   try {
+  await pruneExportsIfDue();
   const due = readState().jobs.filter(job => job.nextRun <= new Date().toISOString()).slice(0, 4);
   for (const candidate of due) {
     const job = { ...candidate };
@@ -465,11 +519,14 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
     const aborted = () => Boolean(requestSignal.aborted || res.destroyed || res.writableEnded);
     try {
       const id = input.data.conversationId ?? randomUUID();
+      // Anexo nunca entra no estado nem em modelo: só o nome fica, e o conteúdo é descartado no servidor.
+      const attachment = input.data.message.match(/\[Anexo:\s*([^\]\n]{1,80})\]/i);
+      const message = attachment ? (input.data.message.slice(0, attachment.index).trim() || "Anexo enviado") : input.data.message;
       const conversation = await mutate(state => {
         let item = state.conversations.find(c => c.id === id && c.owner === owner);
         if (!item && input.data.conversationId) return null;
-        if (!item) { item = { id, owner, title: input.data.message.slice(0, 80), messages: [], updatedAt: new Date().toISOString() }; state.conversations.push(item); }
-        item.messages.push({ id: randomUUID(), role: "user", content: input.data.message, at: new Date().toISOString() });
+        if (!item) { item = { id, owner, title: message.slice(0, 80), messages: [], updatedAt: new Date().toISOString() }; state.conversations.push(item); }
+        item.messages.push({ id: randomUUID(), role: "user", content: message, at: new Date().toISOString() });
         item.updatedAt = new Date().toISOString();
         item.messages = item.messages.slice(-100);
         state.conversations = state.conversations.filter(c => c.owner !== owner || c.id === id || state.conversations.filter(x => x.owner === owner).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0,20).includes(c));
@@ -481,12 +538,17 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
       let links: DedaLink[] = [];
       let source: "pec" | undefined;
       const started = Date.now();
-      const note = parseNote(input.data.message);
+      const note = attachment ? null : parseNote(message);
       // Perguntas sobre visitas e relatórios: resposta com dados do PEC e link montado pelo servidor, no escopo da sessão.
       // Pergunta de agendamento segue a orientação de Tarefas > Relatórios recorrentes, não um link avulso.
-      const structured = note || scheduleQuestion.test(input.data.message) ? null : await structuredAnswer(user, input.data.message, screenParams(input.data.search)).catch(() => null);
+      const reportState = () => readState().jobs.filter(job => job.owner === owner)
+        .map(job => ({ kind: job.kind, month: job.month, status: job.status ?? "Agendado", ready: Boolean(job.file) }));
+      const structured = attachment ? {
+        content: `Não leio o conteúdo de anexos, de relatórios nem de planilhas: nenhum modelo recebe esses dados. Escreva a pergunta sobre a tela ou peça um relatório na aba Tarefas, e baixe o CSV você mesmo, depois de confirmar. Nesta tela: ${guide(pathname)}`,
+        links: [],
+      } : note || scheduleQuestion.test(message) ? null : await structuredAnswer(user, message, screenParams(input.data.search), reportState).catch(() => null);
       if (aborted()) return;
-      let model = note || structured ? null : answerModel(input.data.message);
+      let model = note || structured ? null : answerModel(message);
       if (structured) {
         answer = structured.content;
         links = structured.links;
@@ -511,6 +573,8 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
       const meta: MessageMeta = { screen: screenContext(pathname).title, ...(model ? { model } : {}), ...(source ? { source } : {}), seconds: Math.round((Date.now() - started) / 100) / 10 };
       const reply: Message = { id: randomUUID(), role: "assistant", content: answer, at: new Date().toISOString(), meta, ...(links.length ? { links } : {}) };
       await mutate(state => { const item = state.conversations.find(c => c.id === id && c.owner === owner); if (item) { item.messages.push(reply); item.updatedAt = reply.at; } });
+      void audit({ action: "turn", actor: owner, status: note ? "note" : structured ? "structured" : model ? "model" : "guidance",
+        ms: Date.now() - started, correlation: id, scope: { ...(screenParams(input.data.search).cnes ? { cnes: screenParams(input.data.search).cnes } : {}) } });
       if (!aborted()) res.json({ conversationId: id, message: publicMessage(reply) });
     } catch { if (!aborted() && !res.headersSent) publicError(res); }
     finally {
@@ -520,7 +584,9 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
     }
   });
   router.get("/automations", (req, res) => { try { const state = readState(); const owner = actor(principal(req)!);
-    res.json({ jobs: state.jobs.filter(x => x.owner === owner), activities: state.activities.filter(x => x.owner === owner) }); } catch { publicError(res); } });
+    // A referência opaca só aparece quando há arquivo; o modelo nunca lê esta rota (não tem ferramenta de HTTP).
+    res.json({ jobs: state.jobs.filter(x => x.owner === owner).map(({ ref, ...job }) => ({ ...job, ...(job.file && ref ? { ref } : {}) })),
+      activities: state.activities.filter(x => x.owner === owner) }); } catch { publicError(res); } });
   router.post("/reports", async (req, res) => {
     const input = reportInput.safeParse(req.body);
     const user = principal(req)!;
@@ -532,16 +598,37 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
       const job: Job = { ...input.data, ...(effectiveIne ? { ine: effectiveIne } : {}), id: randomUUID(), owner: actor(user), nextRun: new Date().toISOString() };
       await mutate(state => { if (state.jobs.filter(x => x.owner === job.owner).length >= 20) throw new Error("limit"); state.jobs.push(job); });
       void runDueJobs().catch(() => undefined);
+      void audit({ action: "report.request", actor: job.owner, status: "accepted", ms: 0, correlation: job.id, kind: job.kind,
+        scope: { cnes: job.cnes, ...(job.ine ? { ine: job.ine } : {}) } });
       res.status(201).json(job);
     } catch { res.status(400).json({ message: "Confira o período e os filtros do relatório." }); }
   });
-  router.get("/reports/:id.csv", async (req, res) => {
+  // Download em canal separado do modelo: a pessoa confirma, recebe um ticket curto de uso único e só então baixa.
+  router.post("/reports/:id/download", async (req, res) => {
     try {
-      const job = readState().jobs.find(x => x.id === req.params.id && x.owner === actor(principal(req)!));
-      if (!job || !job.file || !authorizedReport(principal(req)!, job.kind, job.cnes, job.ine)) { res.status(404).end(); return; }
+      const user = principal(req)!;
+      const owner = actor(user);
+      const job = readState().jobs.find(x => x.id === req.params.id && x.owner === owner);
+      if (!job || !job.file || !job.ref || !authorizedReport(user, job.kind, job.cnes, job.ine)) { res.status(404).end(); return; }
+      res.json({ ticket: issueDownloadTicket(job, owner) });
+    } catch { publicError(res); }
+  });
+  router.get("/downloads/:ref", async (req, res) => {
+    try {
+      const user = principal(req)!;
+      const owner = actor(user);
+      const job = readState().jobs.find(x => x.ref === req.params.ref && x.owner === owner);
+      const ticket = typeof req.query.ticket === "string" ? req.query.ticket : "";
+      // O ticket é de uso único, ligado ao dono e ao relatório, e o acesso é revalidado agora, não na criação.
+      if (!job || !job.file || !ticket || !takeDownloadTicket(ticket, owner, job.id) || !authorizedReport(user, job.kind, job.cnes, job.ine)) { res.status(404).end(); return; }
       const csv = await readFile(`${exportsDir}/${job.id}.csv`);
       res.attachment(`deda-${job.kind}-${job.month}.csv`).type("text/csv").send(csv);
-    } catch { publicError(res); }
+      // Retenção mínima: o temporário some depois da entrega e o estado deixa de oferecer o download.
+      await unlink(`${exportsDir}/${job.id}.csv`).catch(() => undefined);
+      await mutate(state => { const saved = state.jobs.find(x => x.id === job.id && x.owner === owner); if (saved) { delete saved.file; saved.status = "Relatório baixado"; } });
+      void audit({ action: "report.download", actor: owner, status: "delivered", ms: 0, correlation: job.id, kind: job.kind,
+        scope: { cnes: job.cnes, ...(job.ine ? { ine: job.ine } : {}) } });
+    } catch { publicError(res, 404); }
   });
   router.delete("/reports/:id", async (req, res) => { try { const removed = await mutate(state => { const old = state.jobs.find(x => x.id === req.params.id && x.owner === actor(principal(req)!));
       if (old) state.jobs = state.jobs.filter(x => x.id !== old.id); return Boolean(old); });
