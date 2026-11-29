@@ -1,4 +1,4 @@
-name: sus-analytics-web-anton254
+name: ${SUS_ANALYTICS_PROJECT_NAME:-sus-analytics-web-anton254}
 
 services:
   app:
@@ -8,8 +8,13 @@ services:
     user: "${SUS_ANALYTICS_UID:?}:${SUS_ANALYTICS_GID:?}"
     restart: unless-stopped
     labels:
-      com.dm.application: sus-analytics-web-anton254
+      com.dm.application: ${SUS_ANALYTICS_PROJECT_NAME:-sus-analytics-web-anton254}
       com.dm.repository: dm-saude/sus-analytics-web
+      com.dm.git_head: ${SUS_BUILD_GIT_HEAD:-unknown}
+      com.dm.source_sha256: ${SUS_BUILD_SOURCE_SHA256:-unknown}
+      com.dm.release_volume: ${SUS_ANALYTICS_APP_VOLUME:?}
+      com.dm.artifact_volume: ${SUS_ANALYTICS_ARTIFACT_VOLUME:-none}
+      com.dm.manifest_sha256: ${SUS_BUILD_MANIFEST_SHA256:-none}
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -20,8 +25,10 @@ services:
       NODE_ENV: production
       SUS_PEC_HOST: pec-anton223-db
       SUS_PEC_DATABASE: esus
-      SUS_PEC_USER: sus_analytics_web_anton254
+      # Na réplica do PEC, a conta de leitura fornecida pelo responsável (pec254_esus_reader); na cópia própria, a conta do painel.
+      SUS_PEC_USER: ${SUS_PEC_USER:-sus_analytics_web_anton254}
       SUS_PEC_APPLICATION_NAME: sus-analytics-web-anton254
+      SUS_TERRITORY_WORKSPACES: ${SUS_TERRITORY_WORKSPACES:-on}
     command: [sh, -c, "exec node dist/pec-local.js >/dev/null 2>&1"]
     ports:
       - "127.0.0.1:${SUS_ANALYTICS_PORT:-18185}:3000"
@@ -53,7 +60,7 @@ services:
 
 secrets:
   pec_password:
-    file: ${SUS_ANALYTICS_STATE_DIR:?}/pec-password
+    file: ${SUS_PEC_PASSWORD_FILE:-${SUS_ANALYTICS_STATE_DIR:?}/pec-password}
   operator_login:
     file: ${SUS_ANALYTICS_AUTH_FILE:?}
 

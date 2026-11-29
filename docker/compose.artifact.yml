@@ -1,0 +1,15 @@
+# Sobreposição reproduzível de /app/dist sobre o volume base runtime (somente leitura, sem cópia automática).
+services:
+  app:
+    volumes:
+      - type: volume
+        source: artifact
+        target: /app/dist
+        read_only: true
+        volume:
+          nocopy: true
+
+volumes:
+  artifact:
+    external: true
+    name: ${SUS_ANALYTICS_ARTIFACT_VOLUME:?}

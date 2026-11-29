@@ -61,6 +61,10 @@ A aplicação abre na [página de login local](http://127.0.0.1:18185/login). Us
 
 O launcher usa a imagem local `node:24-bookworm-slim`, provisiona a credencial exclusiva do banco local, compila a interface original de `apps/frontend` dentro do Docker quando o código muda e espera a confirmação da origem em `/readyz`. O projeto Docker `sus-analytics-web-anton254` tem nome, volumes, configuração privada e rede de ingresso próprios. O serviço volta a subir após reinício do Docker.
 
+A autorização local de SELECT está estruturada na [política de leitura](docker/pec-select-policy.json). `bash docker/sync-pec-permissions.sh` sincroniza as concessões e grava a política e o catálogo de tabelas em `/home/anton/.config/sus-analytics-web-anton254/rules/`. O catálogo inclui as colunas, os arquivos que referenciam cada tabela e os privilégios observados. O launcher usa a mesma rotina.
+
+Profissionais podem solicitar acesso em **Criar conta**, informando CPF, e-mail e senha. A aplicação valida a conta, os perfis, os recursos e as lotações na cópia do PEC. O superadmin confirma a identidade em **Configurações → Usuários e permissões** e ativa a conta. As permissões das contas derivadas do PEC são revalidadas nas requisições autenticadas. Indicadores agregados e listas nominais seguem suas autorizações por recurso e unidade.
+
 O painel consulta diretamente a cópia local do PEC para apurar o catálogo Saúde Brasil 360. Os cartões mostram resultados apurados, evidências parciais e fontes pendentes. A política metodológica e as fontes estão no [catálogo do Saúde Brasil 360](docs/13-saude-brasil-360/README.md).
 Os 21 códigos seguem o registro canônico, com recortes de equipe e competência. Para fornecer PBF/BPC, parâmetro populacional e avaliações do Meu SUS Digital, use o [contrato de complementos do CVAT](docs/13-saude-brasil-360/complementos-cvat-local.md).
 
@@ -77,6 +81,7 @@ pnpm install --frozen-lockfile
 pnpm check
 pnpm test
 pnpm build
+pnpm start   # serve o build do perfil local; precisa das variáveis e segredos montados pelo docker/compose.yml
 ```
 
 ## Configuração

@@ -1,0 +1,939 @@
+[
+ {
+  "group": "shell",
+  "fixed": [
+   {
+    "id": "SH-01",
+    "change": "Mobile menu button now has aria-label=\"Abrir menu\", aria-expanded and aria-controls=\"app-sidebar\" (the aside got id=\"app-sidebar\" and aria-label=\"Menu principal\"). The drawer X button has aria-label=\"Fechar menu\". Shell icons are aria-hidden. Both dead bell buttons (mobile and the non-local desktop one) are removed instead of labelled.",
+    "files": [
+     "apps/frontend/src/pages/Layout.tsx"
+    ]
+   },
+   {
+    "id": "SH-02",
+    "change": "Added a matchMedia hook (useSyncExternalStore, min-width 1024px). Below lg the aside is inert while closed. When the drawer opens, focus moves to Fechar menu, the rest of the page (header, main, Deda) is inert so Tab stays in the drawer, Escape closes it (skipped when Radix already handled the Escape, e.g. the profile menu), and focus goes back to Abrir menu. The single <aside> is kept rather than moved to Sheet, because QA selects 'aside nav a' and 'aside img[alt=\"Saúde Brasil 360\"]'. The framer-motion backdrop is replaced with a CSS fade-in overlay that respects motion-reduce.",
+    "files": [
+     "apps/frontend/src/pages/Layout.tsx"
+    ]
+   },
+   {
+    "id": "SH-03",
+    "change": "The mobile header now shows only the menu button, the logo and <PecFreshnessBadge compact /> (in a min-w-9 right slot, with gap-2). The dead bell and the non-interactive avatar are removed; the profile menu stays in the drawer.",
+    "files": [
+     "apps/frontend/src/pages/Layout.tsx"
+    ]
+   },
+   {
+    "id": "SH-04",
+    "change": "buttonVariants focus is now focus-visible:ring-2 ring-ring ring-offset-2 ring-offset-background. Input and SelectTrigger use focus-visible:border-ring ring-[3px] ring-ring/30 and add aria-invalid:border-destructive styles (part of SH-22). Also removed resting button shadows, set the default hover to the new --primary-hover (#1433D6) and set the outline surface to bg-card. SelectItem gets pointer-coarse:py-2.5.",
+    "files": [
+     "apps/frontend/src/components/ui/button.tsx",
+     "apps/frontend/src/components/ui/input.tsx",
+     "apps/frontend/src/components/ui/select.tsx"
+    ]
+   },
+   {
+    "id": "SH-05",
+    "change": "Added --destructive-text #C8181D in :root (dark: #FF8A8D) mapped to the Tailwind color destructive-text. Every text-[#EC1E24] in login, register and change-password is now text-destructive-text. The login error has id=\"login-error\" and both inputs point to it with aria-describedby while it is shown; the change-password error is linked to the new-password field the same way.",
+    "files": [
+     "apps/frontend/src/index.css",
+     "apps/frontend/src/local/login.tsx",
+     "apps/frontend/src/local/register.tsx",
+     "apps/frontend/src/local/change-password.tsx"
+    ]
+   },
+   {
+    "id": "SH-06",
+    "change": "--destructive is now #C8181D in :root and .dark (#EC1E24 stays as --sb360-surface-red), which fixes the destructive Button and Badge. The Layout pending-count pill is a PendingCount component (bg-destructive text-destructive-foreground text-xs tabular-nums) with the number aria-hidden and an sr-only label \"N cadastro(s) pendente(s)\" instead of aria-label on a span.",
+    "files": [
+     "apps/frontend/src/index.css",
+     "apps/frontend/src/pages/Layout.tsx"
+    ]
+   },
+   {
+    "id": "SH-07",
+    "change": "Nav descriptions are now text-xs text-muted-foreground (was 10px slate-400). The user email in the sidebar footer and the profile menu is text-muted-foreground.",
+    "files": [
+     "apps/frontend/src/pages/Layout.tsx"
+    ]
+   },
+   {
+    "id": "SH-08",
+    "change": "ErrorBoundary rewritten: role=\"alert\" panel on a flat card, pt-BR h1 \"O aplicativo encontrou um erro.\", body \"Recarregue a página; se persistir, peça suporte à gestão.\", and a <Button> with RotateCcw labelled \"Recarregar página\". The stack renders only when import.meta.env.DEV, and componentDidCatch logs only in DEV.",
+    "files": [
+     "apps/frontend/src/components/ErrorBoundary.tsx"
+    ]
+   },
+   {
+    "id": "SH-09",
+    "change": "NotFound rewritten in pt-BR: h1 \"Tela não encontrada\", the line \"O endereço pode ter mudado. Use o menu ou volte para a tela inicial do seu perfil.\", and <Button asChild><Link to={landingPath(user)}> \"Ir para a tela inicial\" (\"/\" when no user is loaded). Also fixes SH-21: a flat bordered section in a max-w-xl container, a muted SearchX icon, no gradient, blur or pulse, the default institutional-blue button, and the template id is gone.",
+    "files": [
+     "apps/frontend/src/pages/NotFound.tsx"
+    ]
+   },
+   {
+    "id": "SH-10",
+    "change": "DialogContent is now w-[calc(100%-2rem)] max-w-lg max-h-[calc(100svh-2rem)] overflow-y-auto rounded-lg bg-card with the DESIGN layer shadow. DialogFooter is sticky bottom-0 -mb-6 pb-6 bg-card pt-3 with gap-2, so the primary action stays visible when the dialog scrolls. Also fixes SH-31: the close button is sr-only \"Fechar\", a size-9 hit area (pointer-coarse:size-11), an aria-hidden icon and a focus-visible ring. DialogTitle gets leading 1.35 and pr-8 so it does not collide with the close button.",
+    "files": [
+     "apps/frontend/src/components/ui/dialog.tsx"
+    ]
+   },
+   {
+    "id": "SH-16/17/24/25/26/27 (P2, same lines)",
+    "change": "Layout: bg-background root, sidebar/card tokens instead of hex and slate, active nav bg-sidebar-accent, Sair text-destructive-text. A UserInitial avatar (bg-accent text-accent-foreground) is used for both avatars. Skip link \"Pular para o conteúdo\" targets <main id=\"conteudo\" tabIndex={-1}>. The emoji is dropped from 'Remapeamento inteligente'. Shadow only on the open mobile drawer. transition-[padding]/[width,transform] with motion-reduce:transition-none. The profile dropdown opens to the top below lg, with width min(16rem,100vw-2rem) and collisionPadding 16, and no longer overrides the popover style. Sub-items get pointer-coarse:py-2.5 and focus-visible rings.",
+    "files": [
+     "apps/frontend/src/pages/Layout.tsx"
+    ]
+   },
+   {
+    "id": "SH-18/19/20/22/29 (P2, same lines)",
+    "change": "index.css adds --primary-hover, --status-ok-text #1F7A24, --status-warn-text #8A6200 and the theme colors status-ok/warn/danger (the surface fills) plus status-ok-text/status-warn-text. The access screens drop the decorative status-color SVG, blur and shadow-2xl for a flat bg-card border card with the DESIGN layer shadow on bg-background, and drop the inline button color overrides. In register, error paragraphs get role=\"alert\", focus moves to the first invalid field on submit, and the success notice uses text-status-ok-text. Badge is now a span pill with no focus ring or shadow, plus ok/warn/danger/info status variants.",
+    "files": [
+     "apps/frontend/src/index.css",
+     "apps/frontend/src/local/login.tsx",
+     "apps/frontend/src/local/register.tsx",
+     "apps/frontend/src/local/change-password.tsx",
+     "apps/frontend/src/components/ui/badge.tsx"
+    ]
+   }
+  ],
+  "skipped": [
+   {
+    "id": "SH-11, SH-12, SH-14, SH-15, SH-28, SH-34",
+    "reason": "P2/P3 findings in card.tsx, tabs.tsx and table.tsx, which this group does not own."
+   },
+   {
+    "id": "SH-23",
+    "reason": "P2 in local/freshness-badge.tsx, which this group does not own. The status-warn tokens it needs are now in index.css."
+   },
+   {
+    "id": "SH-13 (Button sizes)",
+    "reason": "P2. pointer-coarse heights in buttonVariants would override explicit h-*/w-* that consumers in other groups pass (tailwind-merge does not dedupe across the variant), which risks growing dense table buttons on phones. I applied the coarse-pointer padding only to SelectItem, the Dialog close button and the Layout sub-items."
+   },
+   {
+    "id": "SH-30",
+    "reason": "P2. Removing the global .flex min-width/min-height override changes layout across files owned by other groups and needs a rendered check at 320/360/1024px. It is left for a coordinated pass."
+   },
+   {
+    "id": "SH-32",
+    "reason": "P3. canApprove for nurses comes from the server response, so gating the query on client-side role could hide the approval entry for legitimate approvers. I did not change it, to preserve permissions behavior."
+   },
+   {
+    "id": "SH-33",
+    "reason": "P3. The dark theme is unreachable. I set dark values for the new tokens and destructive, but did not define a dark --primary-text."
+   }
+  ],
+  "qaImpacts": [
+   {
+    "where": "docker/qa/pec-local.mjs:1394 and :1494 (see(\"Page Not Found\"))",
+    "old": "Page Not Found",
+    "new": "Tela não encontrada"
+   },
+   {
+    "where": "docker/qa/pec-local.mjs:1495 (click(\"button, a\", \"Go Home\")); the control is still an <a>, and for Superadmin (role admin) landingPath returns \"/\", so the following pathname === '/' check holds",
+    "old": "Go Home",
+    "new": "Ir para a tela inicial"
+   }
+  ]
+ },
+ {
+  "group": "indicators",
+  "fixed": [
+   {
+    "id": "IND-01",
+    "change": "The indicator value now uses text-foreground, tabular-nums and the DESIGN metric size (text-2xl, bold). The saturated status colour appears only on the gauge arc, which is aria-hidden and set through var(--sb360-surface-*). The gauge percent label always uses foreground or muted ink.",
+    "files": [
+     "apps/frontend/src/components/indicators/IndicatorCard.tsx",
+     "apps/frontend/src/components/indicators/IndicatorGauge.tsx"
+    ]
+   },
+   {
+    "id": "IND-02",
+    "change": "Added a shared StatusChip, ConceptChip and pecStatusTone in a new file. Each chip is a tinted pill with a lucide icon, a word and dark status ink taken from the shell tokens. IndicatorCard now shows the concept chip (Ótimo, Bom, Suficiente, Regular) next to the computation-state badge.",
+    "files": [
+     "apps/frontend/src/components/indicators/StatusChip.tsx",
+     "apps/frontend/src/components/indicators/IndicatorCard.tsx"
+    ]
+   },
+   {
+    "id": "IND-03",
+    "change": "Removed the solid green, red, blue and deep-blue CardHeaders. A local PanelHeader gives every block a flat bordered header with the icon in a bg-accent text-primary square and an h2 title in text-foreground.",
+    "files": [
+     "apps/frontend/src/pages/Dashboard.tsx"
+    ]
+   },
+   {
+    "id": "IND-04",
+    "change": "NominalRows is no longer keyed by page. It keeps the last loaded {page, result} on screen while the next page loads, with aria-busy on the table and an aria-live line ('Carregando a página N…', then 'Exibindo …'). During loading the pagination buttons use aria-disabled instead of disabled so they keep focus. If a page change disables the focused button (first or last page), focus moves to the TableCaption (tabIndex=-1). Expanded detail rows survive page changes.",
+    "files": [
+     "apps/frontend/src/local/nominal.tsx"
+    ]
+   },
+   {
+    "id": "IND-10",
+    "change": "Replaced the blue-to-indigo gradient header with a flat bg-card border-b header. The h1 is text-foreground, the icon sits in a bg-accent text-primary square, and the counts are flat bordered dt/dd tiles. Removed the translucent and backdrop-blur layers.",
+    "files": [
+     "apps/frontend/src/pages/Teams.tsx"
+    ]
+   },
+   {
+    "id": "IND-11",
+    "change": "Removed the slate/blue/indigo gradient page backgrounds from the five roots, so they inherit body bg-background. In the same lines, page gutters are now px-4 sm:px-6 lg:px-8 and the 'border-0 bg-white/80 shadow-lg' surfaces are flat default Cards with shadow-none.",
+    "files": [
+     "apps/frontend/src/local/indicator.tsx",
+     "apps/frontend/src/local/territorial.tsx",
+     "apps/frontend/src/pages/Teams.tsx",
+     "apps/frontend/src/local/feedback-indicadores.tsx",
+     "apps/frontend/src/local/indicator-divergences.tsx"
+    ]
+   },
+   {
+    "id": "IND-12",
+    "change": "Removed the blue, cyan, purple and orange team-type palette. Every type now uses a neutral bg-secondary badge with its label and a bg-accent text-primary icon square. Types are told apart by lucide icon (Users for eSF/eAP, Smile for eSB, Stethoscope for eMulti), not by hue. The one-sided h-1 stripe is gone.",
+    "files": [
+     "apps/frontend/src/pages/Teams.tsx"
+    ]
+   },
+   {
+    "id": "IND-13",
+    "change": "Removed the white letter dots. Each count is a flat tile: the dt holds a muted lucide icon and the full label ('Total de Equipes', 'eSF', 'eSB', 'eMulti'), and the dd holds a tabular-nums number. The counting is unchanged: eSF still counts type 70 only.",
+    "files": [
+     "apps/frontend/src/pages/Teams.tsx"
+    ]
+   },
+   {
+    "id": "IND-14",
+    "change": "Every aside and secondary card now uses the same neutral PanelHeader. Ranking entries are a neutral ordered list with a tabular-nums position in text-primary, the team name and a muted tabular-nums score, replacing the yellow tiles. Removed the nested shadowed card and the negative-margin overlap in Qualidade dos Dados; its count is now a dt/dd metric.",
+    "files": [
+     "apps/frontend/src/pages/Dashboard.tsx"
+    ]
+   },
+   {
+    "id": "IND-05/15/24/30 (P2/P3, same lines)",
+    "change": "IndicatorCard: removed the framer-motion wrapper and whileHover, the one-sided h-1 stripe, the bg-white/80, backdrop-blur and shadow-lg/xl, cursor-pointer and onClick, and the unused props and knownResult branch. The API is now {code, pec}. A new indicatorCardLinkClass lets the wrapping Link own the focus ring, and a group-hover border shows the hover state. The gauge uses var(--border) and var(--primary), drops the unused target prop and only animates under motion-safe. StatsCard drops its motion, colour, trend and trendValue props.",
+    "files": [
+     "apps/frontend/src/components/indicators/IndicatorCard.tsx",
+     "apps/frontend/src/components/indicators/IndicatorGauge.tsx",
+     "apps/frontend/src/components/dashboard/StatsCard.tsx",
+     "apps/frontend/src/pages/Dashboard.tsx"
+    ]
+   },
+   {
+    "id": "IND-07/29 (P2/P3)",
+    "change": "StatsCard now renders a dl with the title as dt and the value as a dd in text-2xl bold tabular-nums, instead of an h3 holding the number. The icon sits in a bg-accent square.",
+    "files": [
+     "apps/frontend/src/components/dashboard/StatsCard.tsx"
+    ]
+   },
+   {
+    "id": "IND-09 (P2)",
+    "change": "Status cells now show an icon and a word. Divergence status (Coincidente / Divergente / pendente) uses StatusChip with the same text. Concept columns in territorial (team results, score) and feedback (ResultTable, Ranking) use ConceptChip. pecStatus cells use StatusChip. FormStatusPill gains XCircle, CheckCircle2 and Clock3 icons and uses the token inks.",
+    "files": [
+     "apps/frontend/src/local/indicator-divergences.tsx",
+     "apps/frontend/src/local/territorial.tsx",
+     "apps/frontend/src/local/feedback-indicadores.tsx",
+     "apps/frontend/src/local/nominal.tsx"
+    ]
+   },
+   {
+    "id": "IND-16/19/23/26/27/28/21 (P2/P3, same lines)",
+    "change": "Dashboard and indicator page headers are no longer sticky (fixes the overlap with Layout's top-0 header) and use opaque bg-card. Dashboard renders CardGridSkeleton inside the indicator grid instead of above the stats row. Indicator, feedback, divergence and Teams loading states use CardGridSkeleton or TableSkeleton. tabular-nums is added to numeric cells and metrics. Feedback modality cards and the 'Abrir evidências do indicador' link are now gated by canOpenScreen, like Dashboard and Territorial. Page gutters follow 16/24/32. Tabs, pagination and the main action buttons get max-sm:min-h-11.",
+    "files": [
+     "apps/frontend/src/pages/Dashboard.tsx",
+     "apps/frontend/src/local/indicator.tsx",
+     "apps/frontend/src/local/feedback-indicadores.tsx",
+     "apps/frontend/src/local/indicator-divergences.tsx",
+     "apps/frontend/src/local/territorial.tsx",
+     "apps/frontend/src/pages/Teams.tsx",
+     "apps/frontend/src/local/nominal.tsx"
+    ]
+   },
+   {
+    "id": "IND-25 (P2)",
+    "change": "Rows labelled 'Somente numerador' (den === 0) now use a neutral bg-muted tone with an Info icon instead of the red pending style. The CSV export uses the same three-way status, so those rows now export as 'Somente numerador' instead of 'Pendente'.",
+    "files": [
+     "apps/frontend/src/local/nominal.tsx"
+    ]
+   },
+   {
+    "id": "IND-16/20 partial (P2)",
+    "change": "GlobalFilters is now a flat default Card (shadow-none) without backdrop-blur. The lone divider only shows at lg and up, filter icons are muted and aria-hidden, and 'Limpar Filtros' is 44px tall on phones. The aria-labels Mês, Ano, Unidade and Equipe are unchanged.",
+    "files": [
+     "apps/frontend/src/components/filters/GlobalFilters.tsx"
+    ]
+   }
+  ],
+  "skipped": [
+   {
+    "id": "IND-08",
+    "reason": "P2, left as is. docker/qa/pec-local.mjs clicks 'main button[aria-label=\"Meses\"]' (line 1181), so replacing aria-label with aria-labelledby would break the QA selector."
+   },
+   {
+    "id": "IND-05 (MotionConfig part)",
+    "reason": "Wrapping the app in MotionConfig belongs in App.tsx, which this group does not own. Motion was removed from IndicatorCard, StatsCard and the Dashboard/Teams card lists instead."
+   },
+   {
+    "id": "IND-17",
+    "reason": "P2. index.css belongs to the shell group, which added the text tokens; these files now use text-status-ok-text, text-status-warn-text and text-destructive-text. Saturated tints such as bg-[#44B549]/10 remain as literal hex, matching the shell's surface values."
+   },
+   {
+    "id": "IND-20 (grid and visible labels part)",
+    "reason": "P2. GlobalFilters is shared by about ten screens, and visible labels plus a new grid would change every one of them. Only the flat surface, divider and touch-target parts were applied."
+   },
+   {
+    "id": "IND-22",
+    "reason": "P2 in apps/frontend/src/local/cvat-row-detail.tsx, which this group does not own. The page gutter part (px-4 on phones) is done."
+   },
+   {
+    "id": "IND-30 (GlobalFilters microarea part)",
+    "reason": "P3. The microarea branch was kept because GlobalFilters is a shared component and removing the prop surface is not needed for the P1 fixes."
+   }
+  ],
+  "qaImpacts": []
+ },
+ {
+  "group": "acs-territory",
+  "fixed": [
+   {
+    "id": "ACS-AP-01",
+    "change": "Removed the gradient background and gradient header fields from `pages` and the `bg-gradient-*`, `bg-white/20` tile and `font-black` title from PecAcsPage. The four ACS routes now render the shared flat `ModuleHeader`: bg-card with a 1px border, SB360 ribbon at the top, an icon on wash-blue in text-primary, and an h1 at `text-2xl md:text-3xl font-bold text-foreground`. The page sits on bg-background. Also applied the P2 RESP-03 gutters (px-4 sm:px-6 lg:px-8, py-5 md:py-6), and the TabsList lost the translucent white and shadow. The h1 texts are unchanged.",
+    "files": [
+     "apps/frontend/src/local/acs.tsx",
+     "apps/frontend/src/local/modules-ui.tsx"
+    ]
+   },
+   {
+    "id": "ACS-A11Y-01",
+    "change": "Fixed by ACS-AP-01. White text no longer sits on amber, orange or yellow: the headers use text-foreground on bg-card and the description uses text-muted-foreground.",
+    "files": [
+     "apps/frontend/src/local/acs.tsx"
+    ]
+   },
+   {
+    "id": "ACS-AP-02",
+    "change": "Dropped the `themes` map. Added an exported `ModuleHeader` (ribbon, flat card surface, primary icon, bold h1, muted description up to 75ch), which ModuleFrame now renders on bg-background with matching gutters (P2 RESP-03). The `theme` prop is still accepted so existing callers compile, but it no longer changes any color. Also P2 AP-04/A11Y-06 in the same file: ModuleStats is now a flat `<dl>` of bordered bg-card tiles (no nested Card, no shadow). ModulePanel has `shadow-none`, and its title is an `<h2 class=\"text-lg font-semibold\">` instead of a CardTitle div. Hard-coded slate colors became muted-foreground/foreground tokens.",
+    "files": [
+     "apps/frontend/src/local/modules-ui.tsx"
+    ]
+   },
+   {
+    "id": "ACS-A11Y-02",
+    "change": "Fixed by ACS-AP-02. Every ModuleFrame header (Análises, Vigilância, Qualidade, Saúde da Mulher, Território and the rest) now uses text-foreground and text-muted-foreground on bg-card, with no white text on status green or red.",
+    "files": [
+     "apps/frontend/src/local/modules-ui.tsx"
+    ]
+   },
+   {
+    "id": "ACS-HARD-01",
+    "change": "The goal 'Excluir' button is now an AlertDialogTrigger, with classes text-destructive-text hover:bg-destructive/10 and aria-label `Excluir meta {title}`. Its visible text is still 'Excluir'. The dialog title reads `Excluir a meta \"{title}\"?`, followed by a line saying the action cannot be undone, plus 'Cancelar' and a destructive-styled 'Excluir meta' action that runs deleteGoal.mutate. Also in the same lines: P2 A11Y-05 gave the progressbar an aria-label and aria-valuetext and clamped aria-valuenow to 100. P2 PERF-02 changed the fill to a scaleX transform clamped to 0..1 with motion-reduce:transition-none. P2 AP-04 removed the shadows from the goal tile and the ACS worker cards, and #231F20 became text-foreground.",
+    "files": [
+     "apps/frontend/src/local/acs.tsx"
+    ]
+   },
+   {
+    "id": "ACS-RESP-01",
+    "change": "The FactDetails root is now `sticky left-3 max-w-[calc(100cqw-1.5rem)]`, and the table's overflow wrapper has `@container`. The expanded detail is limited to the real visible width of the scroll container. Because it uses container units instead of the 100vw approach in cvat-row-detail, this also holds with the sidebar and the Deda dock open. Only the inner history table scrolls on its own. The detail background became bg-muted/60. P2 TYPE-01: added `[&_td]:tabular-nums` to that table.",
+    "files": [
+     "apps/frontend/src/local/territory-workspaces.tsx"
+    ]
+   },
+   {
+    "id": "ACS-RESP-02",
+    "change": "VisitRows: the section is the `@container`, and the expanded cell content is wrapped in `sticky left-4 max-w-[calc(100cqw-2rem)]` so it stays inside the screen. Fields with a value are shown first. Unfilled fields go behind `<details><summary>Campos sem registro (n)</summary>`, so the wall of 'Não informado' is gone. Alerts are shown first as 'Atenção: …' with an icon. Also in the same component: P2 THEME-01 replaced the dark navy surface with bg-card, border and muted-foreground tokens, and made the CSV and pagination buttons outline. P2 A11Y-03 added an OutcomePill with icon and word (Realizada CheckCircle2 green, Ausente Clock3 amber #8A6200, Recusada XCircle red #A81318, Não informado HelpCircle neutral). P2 A11Y-04 shows a visible 'n alerta(s)' with sr-only detail and replaced the aria-label-on-span dash with sr-only text. P2 PERF-01 keeps the previous table on screen, dimmed and aria-busy, while a new page loads, shows TableSkeleton only when there is no data yet, and adds 'Tentar novamente' (query.refetch) to the error state. The 'Expandir'/'Recolher' and 'Cidadãos Visitados' strings are unchanged.",
+    "files": [
+     "apps/frontend/src/local/acs-visits.tsx"
+    ]
+   },
+   {
+    "id": "ACS-THEME-03",
+    "change": "P2, trivial: the C7 methodology link (it was indigo-700), the indicator links in modules.tsx and the Vínculo e Acompanhamento link (both blue-700) now use text-primary underline-offset-4 hover:text-primary/80. The external C7 link also gets an sr-only '(abre em nova aba)'. Visible text is unchanged.",
+    "files": [
+     "apps/frontend/src/local/care-views.tsx",
+     "apps/frontend/src/local/modules.tsx",
+     "apps/frontend/src/local/territory-workspaces.tsx"
+    ]
+   },
+   {
+    "id": "ACS-AP-03",
+    "change": "P2, trivial: the Resultado KPI tiles lost the border-t-4 stripes and shadow-xs and are now flat rounded-lg border bg-card. Situational numbers keep their dark status text color (Ausências now #8A6200). The border-l-4 row stripes were removed from rowSeverityStyle and only the light tints remain, since each row already carries status pills with a word.",
+    "files": [
+     "apps/frontend/src/local/territory-workspaces.tsx"
+    ]
+   },
+   {
+    "id": "ACS-HARD-02",
+    "change": "P2, trivial: 'Cobertura apurada' now shows 'Não aplicável' when counts.linkedPeople is 0, so the panel no longer shows NaN% or ∞%.",
+    "files": [
+     "apps/frontend/src/local/care-views.tsx"
+    ]
+   },
+   {
+    "id": "ACS-TYPE-01",
+    "change": "P2, partial: the remapping simulation table cells now use formatPecNumber with text-right tabular-nums, and the Antes and Após a simulação headers are right-aligned. The territory person table got [&_td]:tabular-nums.",
+    "files": [
+     "apps/frontend/src/local/territory-views.tsx",
+     "apps/frontend/src/local/territory-workspaces.tsx"
+    ]
+   }
+  ],
+  "skipped": [
+   {
+    "id": "ACS-THEME-02",
+    "reason": "P2. It needs new status tokens in index.css, which only the shell owner may edit, and a new components/ui/status-pill.tsx file outside my ownership. I left the hex StatusPill and Badge styles, apart from swapping #231F20 for text-foreground on the goal title."
+   },
+   {
+    "id": "ACS-AP-05",
+    "reason": "P2. Giving ModuleNotice an info/warning tone means choosing a tone at each call site and merging placeholder panels across several screens. That is not a trivial same-line change, so I deferred it."
+   },
+   {
+    "id": "ACS-CLAR-01",
+    "reason": "P2. Replacing the free-text professional code and microárea inputs with selects changes the filter UX and its data sources, which is beyond a trivial fix. I also left the toUpperCase() call alone so that 'fa' keeps mapping to 'FA'."
+   },
+   {
+    "id": "ACS-CLAR-02",
+    "reason": "P2. It needs the shared StatusPill (THEME-02) to map the READY, pending and unavailable states, so I deferred it."
+   },
+   {
+    "id": "ACS-RESP-04",
+    "reason": "P2. Touch-target sizing with pointer-coarse variants is spread across many buttons in several files, so I deferred it."
+   },
+   {
+    "id": "ACS-PERF-03",
+    "reason": "P2/P3. Changing the /profile query to read useAuth affects the export permission gates and is not a visual fix, so I deferred it."
+   }
+  ],
+  "qaImpacts": [
+   {
+    "where": "docker/qa/pec-local.mjs:1449 (Metas tab, goal deletion)",
+    "old": "await click('button', \"Excluir\"); then the goal is expected to disappear immediately",
+    "new": "Clicking 'Excluir' (its visible text is unchanged) now opens a confirmation AlertDialog, and the QA run will fail at the 'Meta excluída na interface' wait until a step is added. After the existing line, add: await click('[role=\"alertdialog\"] button', \"Excluir meta\"); The dialog title is 'Excluir a meta \"Meta mensal padrão de visitas realizadas\"?' and its cancel button is 'Cancelar'. The trigger's accessible name changed to 'Excluir meta {title}' through aria-label; its textContent is still 'Excluir'."
+   }
+  ]
+ },
+ {
+  "group": "reports-feedback",
+  "fixed": [
+   {
+    "id": "RF-01",
+    "change": "Replaced the four index-cycled status tones (border-2 plus border-t-4 coloured top bar, status colours as decoration, shadow-sm, hover:shadow-md, hover:-translate-y-0.5, transition-all) with one neutral cardClass and one iconBoxClass. The card is now rounded-xl border border-border bg-card text-card-foreground, with transition-colors, hover:border-primary hover:bg-accent and a focus-visible outline-ring. The icon box is bg-accent text-primary, turning bg-primary/text-primary-foreground on hover. Kept the 44px mask icons, the 18px .feedback-card-label, auto-rows-fr and the grid columns, which the QA uniform-layout check needs. The four-colour identity stays only in .sb360-ribbon, now aria-hidden.",
+    "files": [
+     "apps/frontend/src/local/feedback.tsx"
+    ]
+   },
+   {
+    "id": "RF-07",
+    "change": "The cards now share one focus style, focus-visible:outline-2 outline-offset-2 outline-ring (#183EFF), replacing the weak green and yellow outlines. The 'Voltar para Feedback' link also got a visible ring focus.",
+    "files": [
+     "apps/frontend/src/local/feedback.tsx"
+    ]
+   },
+   {
+    "id": "RF-17",
+    "change": "Mapped the hard-coded hex values to tokens. The page is bg-background, the link is text-primary, the header icon is bg-accent text-primary and the h1 is text-foreground. The gap card uses border-border and text-muted-foreground. In feedback-cards.css the label colour is var(--foreground) and the weight is 600. overflow-wrap is now break-word with hyphens:auto (html lang is pt-BR); the 18px size is unchanged.",
+    "files": [
+     "apps/frontend/src/local/feedback.tsx",
+     "apps/frontend/src/local/feedback-cards.css"
+    ]
+   },
+   {
+    "id": "RF-02",
+    "change": "Added `refreshing = reportQuery.isPlaceholderData && reportQuery.isFetching`. The context line now starts with 'Competência MM/AAAA', formatted from data.scope.month inside a <time> with tabular-nums. While refreshing, the sections grid gets aria-busy and opacity-60, and a role=status chip appears with a RefreshCw icon (motion-safe:animate-spin) and 'Atualizando…'. The RefreshCw icon in the Atualizar button spins while the report or the directory is fetching.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-05",
+    "change": "The reportStatus map now carries a lucide icon per status, shown aria-hidden in an inline-flex chip: READY CheckCircle2, PARTIAL AlertCircle, NO_DATA Inbox, SOURCE_PENDING Clock, API_UNAVAILABLE XCircle. Colours use the DESIGN status pairs (#44B549 tint with #1F7A24 text, #FDCE07 tint with #8A6200, #EC1E24 tint with #A81318, and muted for no data). The icon names are the ones already used in the repo for lucide 0.453.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-18",
+    "change": "Replaced the slate/rose/amber/emerald/blue palette with border-border, bg-card, text-foreground and text-muted-foreground. Links are now text-primary underline-offset-4. Errors use #A81318 text with an XCircle icon. The 'não liberada' notice uses the yellow status tint with a Lock icon and #8A6200 text. The save notice uses #1F7A24.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-19",
+    "change": "The active report tab is now bg-accent text-primary font-semibold, and inactive tabs are text-muted-foreground hover:bg-muted hover:text-foreground. Each tab is inline-flex min-h-11 sm:min-h-9 with a focus-visible ring outline, and the nav border uses border-border.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-20",
+    "change": "'Excluir modelo' now opens the existing AlertDialog. It asks 'Excluir o modelo “{nome}” deste navegador?' with 'Esta ação não pode ser desfeita.' and offers Cancelar or a destructive-red confirm button that calls the unchanged remove(). The trigger is an outline button with #C8181D text.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-10",
+    "change": "Reports only: the pager buttons now use the default size with min-h-11 sm:min-h-9. The consultas pager was not changed.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-21",
+    "change": "Resting cards in reports.tsx (section, models, filters) and the feedback gap card now use shadow-none border-border.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx",
+     "apps/frontend/src/local/feedback.tsx"
+    ]
+   },
+   {
+    "id": "RF-23",
+    "change": "Removed min-h-screen from the page roots of reports, feedback, consultas, CEO, UPA and evaluations.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx",
+     "apps/frontend/src/local/feedback.tsx",
+     "apps/frontend/src/local/feedback-consultas.tsx",
+     "apps/frontend/src/local/feedback-ceo.tsx",
+     "apps/frontend/src/local/feedback-urgent-care.tsx",
+     "apps/frontend/src/local/feedback-evaluations.tsx"
+    ]
+   },
+   {
+    "id": "RF-25",
+    "change": "Reports only: selectClass is now h-9 with text-base md:text-sm, matching Input, plus disabled styles. The consultas, CEO and UPA control classes were not changed.",
+    "files": [
+     "apps/frontend/src/local/reports.tsx"
+    ]
+   },
+   {
+    "id": "RF-04",
+    "change": "Replaced the slate/blue/indigo gradient page background with flat bg-background on the consultas, CEO, UPA and evaluations roots. Also changed text-blue-700 links and icons to text-primary in these files.",
+    "files": [
+     "apps/frontend/src/local/feedback-consultas.tsx",
+     "apps/frontend/src/local/feedback-ceo.tsx",
+     "apps/frontend/src/local/feedback-urgent-care.tsx",
+     "apps/frontend/src/local/feedback-evaluations.tsx"
+    ]
+   },
+   {
+    "id": "RF-24",
+    "change": "All five feedback h1 elements now use text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-foreground.",
+    "files": [
+     "apps/frontend/src/local/feedback.tsx",
+     "apps/frontend/src/local/feedback-consultas.tsx",
+     "apps/frontend/src/local/feedback-ceo.tsx",
+     "apps/frontend/src/local/feedback-urgent-care.tsx",
+     "apps/frontend/src/local/feedback-evaluations.tsx"
+    ]
+   },
+   {
+    "id": "RF-06",
+    "change": "The CEO goal status 'Atingida' / 'Não atingida' is now a chip-status pill with an icon: CheckCircle2 on a green tint with #1F7A24 text, and XCircle on a red tint with #A81318, which replaces the off-system #B3141A. The words are unchanged.",
+    "files": [
+     "apps/frontend/src/local/feedback-ceo.tsx"
+    ]
+   },
+   {
+    "id": "RF-22",
+    "change": "The CEO CSV export now delays URL.revokeObjectURL with window.setTimeout(…, 1000), the same as Reports.",
+    "files": [
+     "apps/frontend/src/local/feedback-ceo.tsx"
+    ]
+   }
+  ],
+  "skipped": [
+   {
+    "id": "RF-03",
+    "reason": "P2 in a different part of consultas (pager/sort state). This pass did not do it."
+   },
+   {
+    "id": "RF-08",
+    "reason": "P2. The QA script (docker/qa/pec-local.mjs, about lines 1111-1145) asserts .feedback-card-label at 18px and that all 21 cards have identical width and height with 44x44 icons. A mobile single-column row layout with a smaller icon box risks breaking that. Only the hyphenation part was applied (overflow-wrap:break-word; hyphens:auto)."
+   },
+   {
+    "id": "RF-09",
+    "reason": "P2, in the tab triggers of the UPA, CEO and consultas pages. Not in scope for the P1 pass. A coarse-pointer variant belongs in components/ui/tabs.tsx, which I do not own."
+   },
+   {
+    "id": "RF-11",
+    "reason": "P2 in consultas: a sticky row-detail width needs care. Not done in this pass."
+   },
+   {
+    "id": "RF-12",
+    "reason": "P2 in consultas: replacing the column-help tooltip needs a new popover. Not trivial, not done."
+   },
+   {
+    "id": "RF-13",
+    "reason": "P2. This pass did not change the CEO CBO cell."
+   },
+   {
+    "id": "RF-14",
+    "reason": "P2, spread across the numeric cells of four files. Not done. The simplest fix is tabular-nums on components/ui/table.tsx, which I do not own."
+   },
+   {
+    "id": "RF-15",
+    "reason": "P2. The QA script reads `main table tbody td` slice(-3) == ['18','0','0%'] on the evaluation page, so replacing the table with metric blocks would break QA. Left unchanged."
+   },
+   {
+    "id": "RF-16",
+    "reason": "P2. Skeletons for the CEO, UPA, evaluations and other-attendances loading states were not done in this pass."
+   }
+  ],
+  "qaImpacts": []
+ },
+ {
+  "group": "admin",
+  "fixed": [
+   {
+    "id": "ADM-A1",
+    "change": "Replaced the fake <div role=\"tablist\" aria-label=\"Perfis RBAC\"> with <section aria-label=\"Perfis RBAC\">, so the accessible name stays the same and the page has only the real Radix tablist.",
+    "files": [
+     "apps/frontend/src/local/feedback-admin.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A2",
+    "change": "'Cadastrar usuário' now uses the default primary Button (#183EFF) with no green override. The WhatsApp link is now Button variant=outline size=icon asChild, with a MessageCircle icon in text-status-ok-text and aria-label `Abrir conversa com {name} no WhatsApp (abre em nova aba)`.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A3",
+    "change": "The refuse-request AlertDialogAction now uses bg-destructive text-destructive-foreground hover:bg-[#A81318] in place of the #EC1E24 hex, so it picks up the shell's darker --destructive #C8181D. The new user-delete AlertDialogAction uses the same classes. users.tsx Button variant=destructive is no longer used: the inline Confirmar was replaced by the dialog.",
+    "files": [
+     "apps/frontend/src/local/pending-approvals.tsx",
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-R1",
+    "change": "Below md, each user on the page is a stacked bordered <li>. It holds the name, email and Superadmin badge, a dl with CPF, origin/CNES and função, the PEC vínculos, then full-width Perfil RBAC, Status, Senha temporária and WhatsApp fields, and the Corrigir/Salvar/Excluir row at the bottom. The table stays at md+ (hidden md:block). Its wrapper is now overflow-hidden, so only the Table primitive scrolls. The row controls are plain render functions shared by both layouts, with per-variant ids and radio names so the two copies do not interfere.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-AP1",
+    "change": "Drafts no longer get replaced wholesale. The effect keeps a ref to the last server matrix and refreshes only profiles whose draft still matches it, so unsaved edits on other profiles survive. After a save or reset, syncProfileFromServer() refetches and overwrites only that profile's draft with the server's saved value.",
+    "files": [
+     "apps/frontend/src/local/feedback-admin.tsx"
+    ]
+   },
+   {
+    "id": "ADM-AP7",
+    "change": "The row password field is now type=password with autoComplete=new-password and an Eye/EyeOff toggle (aria-pressed, size-9). The create form gets the same toggle, and 'Gerar forte' became an icon button. Generated passwords no longer go into the generic role=status text. They appear in a separate 'Senha temporária de {name}' section, masked by default (sr-only 'Senha oculta'), with Mostrar/Ocultar, Copiar (navigator.clipboard; on failure, an alert explains what to do) and Fechar. Copying or Fechar clears the password, the block re-masks itself after 30s, and unmounting clears it.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A4",
+    "change": "(P2) The WhatsApp radios now sit in a fieldset with an sr-only legend 'Informar {name} pelo WhatsApp?', and the labels are min-h-9 px-2.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A5",
+    "change": "(P2) Delete now opens an AlertDialog titled 'Excluir a conta de {name}?' with an irreversibility description and an 'Excluir conta' action. The dialog closes in finally, so errors stay visible.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A6",
+    "change": "(P2) When canManage===false, the row shows a visible Lock line 'Lotação fora das suas unidades' instead of disabled buttons with title-only reasons. A pending row's disabled profile select gets a visible hint linked through aria-describedby.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A7",
+    "change": "(P2) One gate hint covers whatever is missing (profile and/or identity confirmation, or 'administração precisa ativar'). It is linked to 'Ativar conta' through aria-describedby.",
+    "files": [
+     "apps/frontend/src/local/pending-approvals.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A8/R2",
+    "change": "(P2) The local selectCls now uses tokens, a focus-visible border plus ring, and text-base md:text-sm. Row inputs use text-base md:text-xs and h-9. The shared NativeSelect was not created because components/ui is not owned by this group.",
+    "files": [
+     "apps/frontend/src/local/users.tsx",
+     "apps/frontend/src/local/pending-approvals.tsx"
+    ]
+   },
+   {
+    "id": "ADM-A9",
+    "change": "(P2) Pagination is now a <nav> with a window of pages (first, current±1, last, with … gaps) and aria-current=page. Below sm it shows only Anterior · Página X de Y · Próxima. The hex override is gone.",
+    "files": [
+     "apps/frontend/src/local/users.tsx"
+    ]
+   },
+   {
+    "id": "ADM-T1/TY1/AP4/AP6/AP8/R4/A10 (partial, P2/P3)",
+    "change": "Removed the hex colour overrides on primary and outline Buttons in the owned files. Badges went from 10px to text-xs, and the status chips are now pills with icons (Pendente/Clock, Senha temporária/KeyRound, Não salvo/Clock, Salvo/CheckCircle2). Counters use the status text tokens, and the h1 is font-bold md:text-3xl. TableSkeleton now shows while users load, and a SectionSkeleton on the approvals page while the query is pending. 'Restaurar padrão' opens an AlertDialog, and 'Limpar tudo' was renamed. The admin wrapper lost min-h-screen and its hex background and gained the sm:px-6 lg:px-8 gutters. Profile details use a 1px border with no shadow. Category h3 now uses the label style.",
+    "files": [
+     "apps/frontend/src/local/users.tsx",
+     "apps/frontend/src/local/pending-approvals.tsx",
+     "apps/frontend/src/local/feedback-admin.tsx"
+    ]
+   }
+  ],
+  "skipped": [
+   {
+    "id": "ADM-AP2",
+    "reason": "P2, not trivial: redesigning the RBAC filter's matching and per-item rendering is a behaviour change outside the P1 scope."
+   },
+   {
+    "id": "ADM-AP3",
+    "reason": "P2: removing the page Card wrapper and restructuring the pending queue changes layout across all four admin views. Only the 2px border and shadow on the profile details and the create form were fixed."
+   },
+   {
+    "id": "ADM-AP9",
+    "reason": "P2, not trivial: per-profile feedback regions next to both save buttons would duplicate live announcements. The top-level notice was kept."
+   },
+   {
+    "id": "ADM-AP10",
+    "reason": "P2: only part of it was done (savedId now clears in patchDraft, so 'Salvo' no longer sticks after a new edit). The dirty comparison and disabling Salvar were not added, because QA checks for a 'Salvar' button."
+   },
+   {
+    "id": "ADM-M1/M3",
+    "reason": "These are in modules.tsx, which this group does not own."
+   },
+   {
+    "id": "ADM-P1",
+    "reason": "P3 optimisation (lazy-mounting the grids), left out of scope."
+   },
+   {
+    "id": "ADM-A8 (shared component)",
+    "reason": "Creating components/ui NativeSelect would edit an unowned directory. The local classes were fixed instead."
+   }
+  ],
+  "qaImpacts": [
+   {
+    "where": "feedback-admin.tsx RBAC profile list",
+    "old": "<div role=\"tablist\" aria-label=\"Perfis RBAC\">",
+    "new": "<section aria-label=\"Perfis RBAC\"> (QA selector [aria-label=\"Perfis RBAC\"] details still matches the 16 details)"
+   },
+   {
+    "where": "feedback-admin.tsx profile action button",
+    "old": "Limpar tudo",
+    "new": "Desmarcar tudo (rascunho)"
+   },
+   {
+    "where": "feedback-admin.tsx Restaurar padrão",
+    "old": "immediate POST on click",
+    "new": "opens AlertDialog 'Restaurar o padrão de {perfil}?' whose 'Restaurar padrão' action does the POST"
+   },
+   {
+    "where": "users.tsx row delete",
+    "old": "inline buttons 'Confirmar' / 'Cancelar'",
+    "new": "AlertDialog 'Excluir a conta de {name}?' with 'Cancelar' / 'Excluir conta'"
+   },
+   {
+    "where": "users.tsx notices",
+    "old": "role=status text 'Senha temporária de {name}: {password} — repasse ao profissional. ...'",
+    "new": "role=status text without the password; separate section 'Senha temporária de {name}' masked, with Mostrar/Copiar/Fechar"
+   },
+   {
+    "where": "users.tsx create form",
+    "old": "text button 'Gerar forte'",
+    "new": "icon button aria-label 'Gerar senha forte para o novo usuário' plus toggle aria-label 'Mostrar a senha do novo usuário'"
+   },
+   {
+    "where": "users.tsx row password input",
+    "old": "type=\"text\"",
+    "new": "type=\"password\" (aria-label 'Senha temporária para {name}' unchanged) plus toggle aria-label 'Mostrar senha temporária de {name}'"
+   },
+   {
+    "where": "users.tsx canManage=false rows",
+    "old": "disabled Pencil/Salvar/Trash buttons",
+    "new": "text 'Lotação fora das suas unidades' (no buttons)"
+   },
+   {
+    "where": "users.tsx pagination",
+    "old": "<div role=\"navigation\" aria-label=\"Paginação de usuários\"> with every page number",
+    "new": "<nav aria-label=\"Paginação de usuários\"> with a windowed page list and aria-label 'Página N' on number buttons"
+   },
+   {
+    "where": "users.tsx loading",
+    "old": "<p role=\"status\">Consultando usuários…</p>",
+    "new": "TableSkeleton label 'Consultando usuários…'"
+   },
+   {
+    "where": "users.tsx edit dialog description",
+    "old": "Ao corrigir o e-mail, o sistema gera uma senha temporária, exibida uma vez para você repassar.",
+    "new": "Ao corrigir o e-mail, o sistema gera uma senha temporária, exibida oculta para você mostrar, copiar e repassar."
+   },
+   {
+    "where": "pending-approvals.tsx activation hint",
+    "old": "Escolha o perfil para liberar a ativação. (only when no profile)",
+    "new": "Same string when only the profile is missing; otherwise 'Confirme a identidade e o e-mail para liberar a ativação.', 'Escolha o perfil e confirme a identidade e o e-mail para liberar a ativação.' or 'Sem perfil proposto: a administração precisa ativar esta conta.' (none contain 'Aguardando confirmação de identidade')"
+   }
+  ]
+ },
+ {
+  "group": "deda",
+  "fixed": [
+   {
+    "id": "DEDA-01",
+    "change": "Below 768px the dock no longer gets the 400px inline width; it fills the screen. While Suporte or Correções is active it becomes a bottom sheet (.is-sheet: up to 45dvh, scrolls as a whole, translateY slide). While picking, it collapses to the ribbon plus a 'Escolha um componente na tela' bar with a Cancelar button, so page taps reach the picker. Layers sit above the dock: marks z71, note z72, .deda-root style bar z73. At 767px and below the style toolbar moves to the top and its popovers open fixed below it. The resize handle and edge button are not rendered or are hidden in narrow mode.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-02",
+    "change": "The global Esc listener now ignores events with defaultPrevented and events where focus is outside the dock. Esc closes the component note (stopPropagation) and the style-bar popover (restores focus to its trigger). Closing (X, edge, Esc), Fechar, toggling the active mode pill, or switching mode while components are marked opens an inline alertdialog: 'Descartar N componentes marcados?' with 'Continuar editando' (focused) and 'Descartar'. Esc cancels the dialog. Pending state clears on route change and on close.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda-editor.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-03",
+    "change": "Added a scoped --deda-accent-ink: var(--primary) in light mode and #8095FF under .dark (about 5.3:1 on #1E293B). It is used through --bn-accent for the focus ring, active-tab underline, composer focus border, links, note head, marks, current chip border and style-bar active state. #183EFF stays on fills with white text. Error text now uses --deda-err-ink: var(--destructive-text,#C8181D), and #FF8A8D in dark mode.",
+    "files": [
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-04",
+    "change": "The '.deda-edit-ok' submit is now the primary fill (#183EFF with white text, about 6.6:1) with a white border on the deep-blue bar. 'Fechar' is a ghost button (white text, rgba(255,255,255,.6) border) and asks for confirmation when items are marked (DEDA-02). Edit-bar labels are 0.75rem/600 and buttons are 32px (44px on coarse pointers). Focus outline on the bar is white.",
+    "files": [
+     "apps/frontend/src/local/deda.css",
+     "apps/frontend/src/local/deda-editor.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-05",
+    "change": "These controls now have a 24x24 minimum hit area: chip remove (new .deda-chip-remove class, 4px gap, 14px icon) and attachment remove. These are now 36px outline buttons (.deda-btn pattern): decision buttons, card actions (Concluir, Remover, Baixar CSV) and note Remover. All of them, plus the main controls, are min 44x44 under @media (pointer:coarse).",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda-editor.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-06",
+    "change": "The handle has a 12px hit area with a 2px visual line and touch-action:none. onPointerCancel and onLostPointerCapture are wired, and the drag ends when event.buttons===0. Only the primary mouse button starts a drag. It has role=separator, aria-orientation, aria-label 'Largura do painel', aria-valuemin/max/now/text and tabIndex 0. ArrowLeft/ArrowRight change the width by 16px and Home/End jump to min/max; each change is saved to localStorage. It is not rendered when narrow.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-07",
+    "change": "Dock type now uses the DESIGN scale in rem. Bubbles, composer, cards, inputs, confirmations, errors and help text are 0.875rem/1.5. Tabs, pills, quick actions, band label, chips, meta, hints, card small text and edit bar are 0.75rem (600 for labels). The header name is 1rem/700. The 0.2em and 0.12em tracking is gone (0.04em max). Inputs are 16px on coarse pointers. The style bar and popovers also moved to rem.",
+    "files": [
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-08 (P2)",
+    "change": "Pills and quick actions are min 32px, header and composer controls and send are 36px, the corner FAB is 48px, and all are 44px on coarse pointers. Send is now the primary blue button.",
+    "files": [
+     "apps/frontend/src/local/deda.css",
+     "apps/frontend/src/local/deda.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-09 (P2)",
+    "change": "Removed aria-live from the conversation scroller. A visually hidden role=status announces 'Deda está respondendo' once, then the newest assistant reply text. The elapsed-seconds timer is aria-hidden.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-10 (P2)",
+    "change": "Tabs now have ids, aria-controls and roving tabIndex, and support ArrowLeft/ArrowRight/Home/End. Each panel is role=tabpanel with aria-labelledby; the chat panel is wrapped in .deda-panel. Notas has the StickyNote icon.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-11 (P2, partial)",
+    "change": "The corner button is always rendered and hidden with .is-hidden while the dock is open. On open, focus goes to the composer, or to the selected tab on narrow or coarse screens so the keyboard does not pop up. On close, focus returns to the corner button when focus was inside the dock or on body. Not done: making the page inert, because it needs Layout.tsx, which this group does not own.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-12 (P2, partial)",
+    "change": "Dropdown tools now use aria-haspopup=dialog, aria-expanded and aria-controls instead of aria-pressed; aria-pressed stays on the picker toggle and alignment options. Popovers are role=dialog with an id. Esc closes and restores focus to the trigger; pointerdown outside the whole style bar closes the popover. Clicks inside the toolbar, such as 'Desfazer ajuste', keep it open, which the QA flow needs. ArrowLeft/ArrowRight/Home/End move between toolbar buttons. Not done: full roving tabindex.",
+    "files": [
+     "apps/frontend/src/local/deda-editor.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-13 (P2)",
+    "change": "The mine and queue lists start undefined and show SectionSkeleton while loading; they become null on failure, which shows a 'Tentar de novo' button. Notes and the tasks lists show skeletons until loaded. A failed /api/local/directory load (including a non-ok response) shows role=alert 'Não foi possível carregar as unidades.' with a retry button, linked to the Unidade select through aria-describedby.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-14 (P2)",
+    "change": "New ConfirmButton: removing an activity, recurring report or note takes two taps ('Confirmar remoção' in destructive text, resets after 4s). Disabled decision buttons get the helper text 'Escreva uma resposta (mín. 3 caracteres) para decidir.' through aria-describedby.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "DEDA-15 (P2)",
+    "change": "Moved the scroll, resize and 350ms tick out of useCorrectionMode into DedaInspector, throttled with requestAnimationFrame, so the whole Deda tree no longer re-renders on every tick or scroll.",
+    "files": [
+     "apps/frontend/src/local/deda-editor.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-17 (P2)",
+    "change": "Restyled the style bar and popovers with platform tokens: --popover and --popover-foreground, 1px --border, --muted hover, an active tint of --deda-accent-ink, the --deda-accent-ink focus ring, inputs on --card with an --input border and 10px radius, and the DESIGN Camada shadow on toolbar, popover and note. Removed --deda-blue, --deda-ink and the hard-coded #202020/#ddd palette. Comments that named other products were neutralized.",
+    "files": [
+     "apps/frontend/src/local/deda.css",
+     "apps/frontend/src/local/deda-editor.tsx",
+     "apps/frontend/src/local/deda-color-picker.tsx"
+    ]
+   },
+   {
+    "id": "DEDA-19 (P2)",
+    "change": "On coarse pointers, Enter inserts a newline and sending happens only through the button. enterKeyHint is 'send' on desktop and 'enter' on touch, Enter is ignored during IME composition, and the keyboard hint is hidden on coarse pointers. A container query on .deda-foot moves the hint to its own line and hides the duplicate model label in narrow docks.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   },
+   {
+    "id": "polish",
+    "change": "The '⚠' glyph in error lines is replaced by a lucide AlertTriangle icon. Reply meta seconds and size readouts use tabular numbers. Dock text selection is themed.",
+    "files": [
+     "apps/frontend/src/local/deda.tsx",
+     "apps/frontend/src/local/deda.css"
+    ]
+   }
+  ],
+  "skipped": [
+   {
+    "id": "DEDA-16 (P2)",
+    "reason": "Lazy loading Deda needs pages/Layout.tsx, which this group does not own. Lazy loading DedaStyleBar or DedaInspector inside deda.tsx would not split anything, because they share deda-editor.tsx with the statically imported useCorrectionMode hook."
+   },
+   {
+    "id": "DEDA-18 (P2)",
+    "reason": "The voice buttons are kept because the rule is to preserve existing controls; removing them is a product decision. Composer space at narrow widths is handled with a container query instead (DEDA-19)."
+   },
+   {
+    "id": "DEDA-20 (P3)",
+    "reason": "Not fixed. docker/qa/pec-local.mjs relies on the meta text 'custo zero' and the uppercase strings 'VENDO: ...' and 'AÇÕES RÁPIDAS · ESTA TELA' (checked through innerText), so the copy was kept."
+   },
+   {
+    "id": "DEDA-21 (P3)",
+    "reason": "Not fixed. The QA script clicks button[aria-label=\"Abrir o painel da Deda IA\"], so the aria-label must stay."
+   }
+  ],
+  "qaImpacts": []
+ }
+]

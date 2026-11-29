@@ -1,0 +1,45 @@
+{
+  "schema": "sus-analytics-web.pec-select-policy.v1",
+  "target": {
+    "container": "pec-anton223-db",
+    "database": "esus",
+    "dataDirectory": "/srv/databases/pec-anton223-local",
+    "schema": "public",
+    "role": "sus_analytics_web_anton254"
+  },
+  "replica": {
+    "role": "pec254_esus_reader",
+    "mode": "replica",
+    "readOnly": true,
+    "grantsManagedByOrigin": true,
+    "standbyConfig": "/run/pec-standby/standby.conf"
+  },
+  "authorization": {
+    "confirmed": true,
+    "confirmedOn": "2026-11-26",
+    "source": "explicit_user_instruction",
+    "instruction": "Permitir SELECT em qualquer tabela da cópia local e registrar autorização true para todas as tabelas utilizadas."
+  },
+  "permissions": {
+    "SELECT": true,
+    "INSERT": false,
+    "UPDATE": false,
+    "DELETE": false,
+    "TRUNCATE": false,
+    "DDL": false
+  },
+  "tables": {
+    "scope": "all_relations_in_schema",
+    "authorized": true,
+    "includeCurrent": true,
+    "includeFutureForExistingOwners": true,
+    "discoverUsageFrom": "apps/backend/local"
+  },
+  "applicationAuthorization": {
+    "source": "PEC active accounts, assignments, profiles and resources",
+    "nominalScope": "authorized CNES",
+    "activation": "superadmin_identity_confirmation",
+    "refresh": "each_authenticated_request",
+    "resourceMapping": "apps/backend/local/access.ts"
+  }
+}

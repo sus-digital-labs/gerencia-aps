@@ -41,6 +41,10 @@ pnpm test       # Roda a suíte local de testes
 
 O CI integrado fará o build da sua branch e checará as rotinas de segurança. Se algum passo falhar, arrume-o antes de solicitar a revisão final.
 
+## Interface
+
+Mudanças de interface seguem [docs/impeccable/README.md](docs/impeccable/README.md) (PRODUCT.md, DESIGN.md, skill Impeccable, esqueletos e detector).
+
 ## Submetendo seu Pull Request
 
 - Crie PRs modulares. Evite modificar muitos contextos desconexos numa mesma submissão.

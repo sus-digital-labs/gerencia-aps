@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T18:00:00-03:00",
+  "title": "Design System: Saúde Brasil 360",
+  "extensions": {
+    "colorMeta": {
+      "institutional-blue": {
+        "role": "primary",
+        "displayName": "Azul Institucional",
+        "canonical": "#183EFF"
+      },
+      "status-green": {
+        "role": "secondary",
+        "displayName": "Verde Situação",
+        "canonical": "#44B549"
+      },
+      "status-yellow": {
+        "role": "secondary",
+        "displayName": "Amarelo Situação",
+        "canonical": "#FDCE07"
+      },
+      "status-red": {
+        "role": "secondary",
+        "displayName": "Vermelho Situação",
+        "canonical": "#EC1E24"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "#231F20"
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Página",
+        "canonical": "#F7F9FC"
+      },
+      "institutional-blue-hover": {
+        "role": "primary",
+        "displayName": "Azul Institucional (hover)",
+        "canonical": "#1433D6"
+      },
+      "destructive": {
+        "role": "secondary",
+        "displayName": "Vermelho de Ação Destrutiva",
+        "canonical": "#C8181D"
+      },
+      "status-green-text": {
+        "role": "secondary",
+        "displayName": "Verde Situação (texto)",
+        "canonical": "#1F7A24"
+      },
+      "status-yellow-text": {
+        "role": "secondary",
+        "displayName": "Amarelo Situação (texto)",
+        "canonical": "#8A6200"
+      }
+    },
+    "shadows": [
+      {
+        "name": "layer",
+        "value": "0 10px 30px rgba(15, 23, 42, 0.12)",
+        "purpose": "Diálogos, popovers e menus."
+      },
+      {
+        "name": "floating-button",
+        "value": "0 6px 18px rgba(15, 23, 42, 0.16)",
+        "purpose": "Botão de canto da Deda."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-dock",
+        "value": "cubic-bezier(.32,.72,0,1)",
+        "purpose": "Abertura da doca e transições da Deda."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da tela.",
+      "html": "<button class=\"ds-btn-primary\">Exportar CSV</button>",
+      "css": ".ds-btn-primary{background:var(--primary,#183EFF);color:#fff;border:0;border-radius:10px;height:36px;padding:0 16px;font:600 14px var(--sb360-font,'Open Sans',sans-serif);transition:background .15s}.ds-btn-primary:hover{background:#1433D6}.ds-btn-primary:focus-visible{outline:2px solid #183EFF;outline-offset:2px}"
+    },
+    {
+      "name": "Selo de situação",
+      "kind": "chip",
+      "refersTo": "chip-status",
+      "description": "Situação com ícone e palavra.",
+      "html": "<span class=\"ds-chip-ok\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>Atendido</span>",
+      "css": ".ds-chip-ok{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(68,181,73,.4);background:rgba(68,181,73,.12);color:#1F7A24;border-radius:999px;padding:2px 10px;font:600 12px var(--sb360-font,'Open Sans',sans-serif)}"
+    },
+    {
+      "name": "Cartão plano",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Superfície plana com borda de 1px.",
+      "html": "<div class=\"ds-card\"><p class=\"ds-card-label\">Pendentes</p><p class=\"ds-card-value\">12</p></div>",
+      "css": ".ds-card{background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:12px}.ds-card-label{margin:0;color:#475569;font:500 12px var(--sb360-font,'Open Sans',sans-serif)}.ds-card-value{margin:4px 0 0;color:#8A6200;font:700 24px var(--sb360-font,'Open Sans',sans-serif);font-variant-numeric:tabular-nums}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Sala de Situação",
+    "keyCharacteristics": [
+      "Densidade de sala de situação: tabelas e números com algarismos tabulares, cabeçalhos curtos.",
+      "Cor com função: azul para ação, verde/amarelo/vermelho para situação, faixa SB360 para identidade.",
+      "Superfícies planas com borda de 1px; sombra só em camadas.",
+      "Uma família, Open Sans, em pesos com degraus claros.",
+      "Celular e desktop com o mesmo conteúdo, sem esconder funções."
+    ],
+    "rules": [
+      {
+        "name": "The Status Needs Words Rule",
+        "body": "Cor de situação nunca aparece sozinha: sempre com ícone (lucide) e palavra.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Action Blue Rule",
+        "body": "Só o Azul Institucional indica ação e seleção. Nada de roxo, índigo ou violeta.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Todo número em tabela, contador ou resultado usa algarismos tabulares.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Cartões e tabelas não têm sombra em repouso.",
+        "section": "elevation"
+      }
+    ]
+  }
+}

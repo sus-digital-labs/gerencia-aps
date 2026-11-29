@@ -1,0 +1,6 @@
+{
+  "hook": {
+    "enabled": false,
+    "_reason": "Política do host ANTON-254: o motor só roda em Docker (docker/impeccable.sh). O hook por edição chamaria o launcher no host. O detector roda no gate local (docker/test-pec-local.sh) e no job impeccable-detector da CI, reprovando qualquer achado."
+  }
+}

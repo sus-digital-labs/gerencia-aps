@@ -1,0 +1,1076 @@
+[
+ {
+  "group": "shell-access",
+  "healthScore": 26,
+  "summary": "The shell-access group covers Layout, the header, the sidebar, the Deda corner button, login, account creation, change-password and the 404. Health score is 26/40, the sum of A's scores (3+3+3+2+3+2+2+3+3+2). I checked the line numbers below against the source, read-only. The detector returned [] for all 6 files, so every finding comes from the design review, the screenshots or the code.\n\nWhat works: the official identity is applied correctly. The access copy is written in the SUS voice, errors help people recover, and the shell keeps working when one screen fails.\n\nFive P1 problems:\n- On phone the freshness badge reads \"até 31/10\" with no year. The data stop at 31/10/2025 and today is 27/11/2026, so a year-old snapshot looks current. This breaks principle 3 (honesty about the source) in field work.\n- The fixed Deda button sits on top of content on phone. It covers \"Exportar CSV\" on acs__ranking-celular and form fields next to Buscar. Its label only shows on hover.\n- The login screen has no path for a forgotten password.\n- The pending-registration count only appears inside the closed profile dropdown.\n- Subitems appear only after you navigate to the parent page, which contradicts DESIGN.md (\"grupos expansíveis\"). On phone, reaching BPA means opening the drawer twice. At 900px tall the active item can sit below the fold.\n\nStructurally the shell is a generic admin template:\n- The desktop header is an empty 56px band with one pill, not the \"Sala de Situação\" strip DESIGN.md describes.\n- The ribbon restarts at the sidebar edge. The two border lines sit 7px apart (h-16 vs h-14).\n- Pages run 5px or 61px taller than the viewport because of min-h math (5px missing from main's calc, min-h-screen inside main).\n\nNo P0 is assigned to this group. B saw a P0-level phone bug that sits outside it: on indicadores-aps__esf-eap, indicadores-aps__emulti, indicadores-aps__indicadores-esb, indicadores-aps__resultado-municipal and vinculos, indicator cards run past the 390px viewport. The header stays 390px wide, so the overflow comes from page components inside main. Those groups should take it. A shell-level min-w-0 / overflow-x-clip on main#conteudo would only hide the problem.\n\nLimits: the screenshots do not include change-password, the open phone drawer, or any error or busy state on the access screens. Findings about those are verified in code only.",
+  "strengths": [
+   "The freshness badge (freshness-badge.tsx) is a real Popover trigger, so it opens with touch, Enter and Space. It shows status with icon, words and color, and its aria-label includes the lag in days. The popover says what is delayed, when the last form and last attendance arrived, and who to ask. This is PRODUCT.md principle 3 built into the shell.",
+   "Login errors help people recover. A 403 is shown as information in amber, not as a typing error. Retry-After becomes 'cerca de 3 minutos', and 5xx has its own message. Registration validates CPF check digits, moves focus to the first invalid field and links the message with aria-describedby. All copy uses SUS vocabulary.",
+   "Resilient shell: RouteErrorBoundary and Suspense sit inside main#conteudo, keyed by pathname (Layout.tsx:534-541), so a failing screen leaves the menu, header and Deda usable (Nothing Blocks rule). There is a skip link and a drawer built as a proper dialog (inert background, Escape, focus returns to the trigger). NotFound stays inside the shell and sends people to their profile's landingPath.",
+   "The official identity is applied correctly: Saúde Brasil 360 logo, four-color ribbon, #183EFF for action and selection, Open Sans. Phone layouts keep the 16px gutter on the access screens."
+  ],
+  "findings": [
+   {
+    "id": "SA-01",
+    "severity": "P1",
+    "title": "Phone freshness badge drops the year: data from 31/10/2025 reads as current",
+    "file": "apps/frontend/src/local/freshness-badge.tsx",
+    "line": 46,
+    "problem": "In compact mode the badge renders `até {date(...).slice(0, 5)}`, which shows 'até 31/10'. The cut-off is 31/10/2025 and today is 27/11/2026, so in the field a year-old snapshot reads as 'last month'. The only stale cue is a small yellow pill; the year and the lag exist only in the aria-label and the popover. Lines 32-34 also hardcode #FFD000/#5C4300 and slate-200/50/600 instead of the status tokens, so dark mode will not follow. Seen in every *-celular.png header, e.g. acs__ranking-celular.",
+    "fix": "When compact, show month and year, e.g. 'até 10/2025', and show the lag when stale, e.g. 'até 10/25 · 392 dias'. Keep the full date in the aria-label. Swap the tone classes to tokens: `border-status-warn bg-status-warn/15 text-status-warn-text` for stale and `border-border bg-muted text-muted-foreground` for normal. Above a lagDays threshold (e.g. 30), have Layout.tsx render a one-line notice under both headers (lines 503-531) with AlertTriangle, a word ('Defasado') and the full date.",
+    "command": "clarify",
+    "screens": "all *-celular.png headers; dashboard-desktop, relatorios__bpa-desktop"
+   },
+   {
+    "id": "SA-02",
+    "severity": "P1",
+    "title": "Deda corner button covers controls and content; its label is hover-only",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 93,
+    "problem": "`.deda-corner` is `position:fixed; right:20px; bottom:20px`, and main#conteudo (Layout.tsx:534) reserves no space for it. On phone it covers the right end of 'Exportar CSV' and the 'Realizad…' column on acs__ranking-celular, form fields next to Buscar on vinculo-acompanhamento__agendamentos and imunizacao__dose-imunizante, a filter on acs, and the 'Equipes ativas' icon on dashboard-celular. On desktop it overlaps the 'Fonte pendente' card (relatorios__bpa-desktop) and alert cards. The label shows only on :hover/:focus-visible (line 97), so on touch screens it is an unexplained symbol. deda.tsx:492-494 calls it 'Deda IA', while the brand is 'Deda Saúde 1.0' / 'Deda'.",
+    "fix": "Add `pb-24` to main#conteudo in Layout.tsx:534 (48px button + 20px offset + gap) so the end of the content can scroll clear of the button. At min-width 768px, show the label permanently as a pill (`.deda-corner-label{max-width:160px;margin-left:8px}` inside a media query). Rename to aria-label 'Abrir a Deda' and visible text 'Perguntar à Deda'. Optionally, below lg, move the phone entry into the mobile header next to the freshness badge (Layout.tsx:527-529) so nothing floats over content.",
+    "command": "layout",
+    "screens": "acs__ranking-celular, dashboard-celular, vinculo-acompanhamento__agendamentos-celular, relatorios__bpa-desktop, insights-desktop"
+   },
+   {
+    "id": "SA-03",
+    "severity": "P1",
+    "title": "No password-recovery path from the login screen",
+    "file": "apps/frontend/src/local/login.tsx",
+    "line": 103,
+    "problem": "The login card has only E-mail, Senha, Entrar and 'Criar conta'. There is no 'Esqueci minha senha' anywhere in the source. Passwords are 12-128 characters, UBS computers are shared and staff log in from the field, so forgetting a password is routine. The server already supports gestão-issued temporary passwords (the /trocar-senha flow, lines 76-77), but nothing on the login screen says so or names who to ask. The only guidance is a 12px muted, centered line about activation (line 109).",
+    "fix": "Under the Senha field (after line 104), add a `Button variant=\"link\"` 'Esqueci minha senha' that toggles an inline `role=\"status\"` note in the same card: 'A enfermeira responsável pela sua unidade ou a administração do PEC gera uma senha temporária. No próximo acesso você cria a sua.' Name roles, not people. Raise the line 109 helper to text-sm and left-align it with the form.",
+    "command": "clarify",
+    "screens": "login-desktop, login-celular"
+   },
+   {
+    "id": "SA-04",
+    "severity": "P1",
+    "title": "Pending-approval count and admin tools are hidden inside the closed profile menu",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 439,
+    "problem": "Layout polls the pending count, but PendingCount (lines 174-181) renders only inside DropdownMenuContent (lines 439, 449). The nurse or administrator who has to approve colleagues gets no signal unless they open the profile menu. On phone it is three levels deep: drawer, footer, menu. 'Aprovar cadastros', user management, permissions and audit are reachable only from that menu, so new colleagues stay blocked after being told to wait for activation.",
+    "fix": "When pendingCount > 0, add a small red count badge with sr-only text on the profile trigger avatar (lines 387-400). Add a dot on the mobile 'Abrir menu' button (lines 515-525) and extend its aria-label to 'Abrir menu, N cadastros pendentes'. Add an 'Administração' group at the end of the sidebar nav, gated by the same permissions: Aprovar cadastros with the badge, Usuários, Permissões, Auditoria. Leave identity and Sair in the dropdown.",
+    "command": "clarify",
+    "screens": "all shell screenshots (footer); administracao__aprovar-cadastros-*"
+   },
+   {
+    "id": "SA-05",
+    "severity": "P1",
+    "title": "Sidebar: subitems appear only after navigating, 13 ungrouped 64px rows, active item below the fold",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 338,
+    "problem": "Subitems render only when the parent route is active (`(nativeActive || isSubActive)`, line 338), and every link calls closeDrawer. On phone, reaching BPA means: open drawer, tap Relatórios (navigates, drawer closes), open drawer again, tap BPA. DESIGN.md asks for 'grupos expansíveis'. The 13 top-level items (lines 93-148) have no group labels. Each row carries a line-clamp-1 description (line 330) that gets truncated ('Consultas e exportaçã…', 'Cadastro e acompanhamen…'), which makes rows about 64px tall. At 1440x900, Equipes and Configurações sit below the footer with no scroll cue. On configuracoes and administracao__* no highlighted item is visible. On relatorios__bpa-desktop, 'Saúde da Mulher' is cut by the footer. The ChevronRight on the active row (lines 333-335) looks like a closed disclosure.",
+    "fix": "Drop the description line (use it as the `title` tooltip) to bring rows to about 40px, with `py-2`. Group items under 3-4 uppercase labels in the Label style: Indicadores · Território e ACS · Relatórios e análises · Gestão. Split each parent with subItems into a Link plus a separate chevron `button` with aria-expanded and aria-controls that toggles subitems in place, without navigating or closing the drawer. Default it to open when a child is active. Remove the ChevronRight on active leaf items. On mount and on route change, call `scrollIntoView({block:'nearest'})` on the `[aria-current=page]` item. Add a bottom fade on the nav (`mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent)`) only when it overflows.",
+    "command": "layout",
+    "screens": "relatorios__bpa-desktop, configuracoes-desktop, equipes-desktop, dashboard-desktop"
+   },
+   {
+    "id": "SA-06",
+    "severity": "P2",
+    "title": "Short pages scroll: main min-height leaves out the ribbon and border, and pages add min-h-screen",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 534,
+    "problem": "main uses `min-h-[calc(100vh-3.5rem)]`, but the header is 3.5rem + a 4px ribbon + a 1px border. Short pages (404, aprovar-cadastros, several feedback__*/vinculo-acompanhamento__*) end up 5px taller than the viewport (905 / 849) and scroll for no reason. Page components that add `min-h-screen` inside main (Dashboard.tsx, Teams.tsx, modules-ui.tsx, indicator.tsx, acs.tsx, territorial.tsx) make the page 61px over (961 / 905). configuracoes-desktop shows a blank strip from y=900 to 961 below the sidebar.",
+    "fix": "Make the content column `flex min-h-svh flex-col` (the div at line 498) and give main `flex-1` instead of the calc. Remove `min-h-screen` from page roots under main and use `flex-1` or nothing. Use svh rather than vh so phone browser chrome is handled correctly.",
+    "command": "layout",
+    "screens": "pagina-que-nao-existe-*, administracao__aprovar-cadastros-*, configuracoes-desktop, equipes-*"
+   },
+   {
+    "id": "SA-07",
+    "severity": "P2",
+    "title": "Desktop header is an empty band; ribbon breaks at the sidebar edge and borders misalign by 7px",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 505,
+    "problem": "The desktop header (lines 503-508) holds only the freshness pill; x 256-1170 is empty on every screen, so a projected meeting cannot see whose data or which competência is shown, contrary to the 'Sala de Situação' North Star. The sidebar draws its own ribbon (line 284), so the ribbon jumps from red to green at x=256. The sidebar logo row is h-16 (line 286) and the header row is h-14 (line 505), so the bottom borders sit at y=67 vs y=60. Report and module pages add another full-width ribbon about 57px below the header ribbon (reports.tsx, modules-ui.tsx), and only some sections do this.",
+    "fix": "Render one `sb360-ribbon h-1` fixed across the full viewport top in Layout. Remove the sidebar ribbon at line 284 and the per-header ribbons at lines 504/512. Make the logo row h-14 so both borders line up. Use the desktop header as the situation strip: the page title or breadcrumb on the left, the active scope (Unidade · Equipe · Competência, when the page has filters) and the freshness badge on the right. Inside the shell, drop the in-page report ribbon, because the shell ribbon already marks the top, and update the DESIGN.md 'Faixa SB360' line to match.",
+    "command": "layout",
+    "screens": "relatorios__bpa-desktop, dashboard-desktop, configuracoes-desktop"
+   },
+   {
+    "id": "SA-08",
+    "severity": "P2",
+    "title": "Software-English nav labels and duplicate icons",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 94,
+    "problem": "PRODUCT.md rules out software jargon, yet the top-level labels are 'Dashboard', 'Feedback' (its own description says 'Navegar por módulos', i.e. the e-SUS modules) and 'Gamificação'. Dashboard (LayoutDashboard, line 94) and Feedback (LayoutGrid, line 95) render nearly the same 2x2 grid. Vínculos (line 96) and Território (line 115) both use MapPin. In the 80px collapsed sidebar these pairs can be told apart only by position or tooltip.",
+    "fix": "Rename to 'Painel', 'Módulos do e-SUS' and 'Metas e conquistas' (or keep Gamificação only if the team's vocabulary confirms it). Keep routes unchanged. Give each item its own lucide icon, e.g. Feedback → Blocks or Boxes, Vínculos → Link2 or HeartHandshake, and keep MapPin or Map for Território.",
+    "command": "clarify",
+    "screens": "dashboard-desktop, relatorios__bpa-desktop"
+   },
+   {
+    "id": "SA-09",
+    "severity": "P2",
+    "title": "No show-password toggle; change-password confirm field has no per-field error",
+    "file": "apps/frontend/src/local/change-password.tsx",
+    "line": 69,
+    "problem": "Every password input is plain type=password: login.tsx:103, register.tsx:134 and 141, change-password.tsx:63 and 69. People type 12-128 characters blind on phones. On change-password, a mismatch is checked only on submit (line 23) and announced in the shared alert at line 71. The confirm input has no aria-invalid or aria-describedby, unlike register.tsx:142-144. No rendered evidence: change-password was not captured.",
+    "fix": "Create one `PasswordInput` wrapper (Input plus a trailing ghost icon button, Eye/EyeOff, aria-label 'Mostrar senha', aria-pressed, at least 36px and pointer-coarse:size-11) and use it in all five fields. On change-password, mirror register: hold a confirmationError state, set `aria-invalid` and `aria-describedby=\"confirm-password-error\"` on line 69, render the message right under the field, and clear it on change.",
+    "command": "harden",
+    "screens": "login-celular, criar-conta-celular (change-password not captured)"
+   },
+   {
+    "id": "SA-10",
+    "severity": "P2",
+    "title": "Touch targets under 44px on phone in the header and access forms",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 517,
+    "problem": "The mobile menu button is `size=\"icon\"`, which is h-9 w-9 = 36px, and on screen it is only a 10px glyph with no outline next to a 128px logo. On login and register, inputs (h-9) and the Entrar button (h-9) are 36px tall. 'Criar conta' and 'Voltar para entrar' are bare text links about 20px tall. PRODUCT.md calls for adequate touch targets for field phones; sidebar subitems already use `pointer-coarse:py-2.5`, but the shell and access screens do not.",
+    "fix": "Add `pointer-coarse:size-11` to the menu button at line 517. On the login, register and change-password Input and Button, add `pointer-coarse:h-11`, and add `pointer-coarse:min-h-11` to the link buttons. Desktop keeps the 36px DESIGN.md size.",
+    "command": "adapt",
+    "screens": "login-celular, criar-conta-celular, all *-celular headers"
+   },
+   {
+    "id": "SA-11",
+    "severity": "P2",
+    "title": "Auth screen headings render at body size",
+    "file": "apps/frontend/src/local/login.tsx",
+    "line": 93,
+    "problem": "`<CardTitle><h1>Entrar</h1></CardTitle>` inherits CardTitle's `font-semibold leading-none` with no size, so it renders at about 16px, visually weaker than the 180px logo. DESIGN.md specifies 1.5rem/700 on phone and 1.875rem on desktop for page headlines. The same applies to register.tsx:109 and change-password.tsx:56. Low-vision users get no visual hierarchy.",
+    "fix": "Give the h1 `text-2xl font-bold leading-[1.2] tracking-[-0.01em]`, the same classes NotFound.tsx:16 already uses (sm:text-3xl optional on these narrow cards). Apply it in all three files, or add an `AuthTitle` component.",
+    "command": "typeset",
+    "screens": "login-desktop, login-celular, criar-conta-*"
+   },
+   {
+    "id": "SA-12",
+    "severity": "P3",
+    "title": "Access copy repeats the activation message, mixes alignment, and the CPF placeholder looks like a value",
+    "file": "apps/frontend/src/local/register.tsx",
+    "line": 119,
+    "problem": "'A gestão ativa a conta' appears at register.tsx:85, register.tsx:114 and login.tsx:109, with no expected time or role to contact. The login card left-aligns the logo, title and fields but centers the helper text and link (login.tsx:109-110). The CPF placeholder '000.000.000-00' renders in muted-ink #475569, close in weight to a typed value, so on criar-conta-celular the field looks already filled.",
+    "fix": "Keep one activation statement (the register success state), naming the role: 'A enfermeira responsável pela unidade ou a administração confirma seu vínculo'. Remove line 114 and fold login.tsx:109 into the SA-03 recovery note. Left-align the login helper and link. Replace the CPF placeholder with a hint below the field, 'Somente números; o formato é aplicado automaticamente', linked with aria-describedby, or use `placeholder:text-muted-foreground/60`.",
+    "command": "clarify",
+    "screens": "criar-conta-celular, criar-conta-desktop, login-*"
+   },
+   {
+    "id": "SA-13",
+    "severity": "P3",
+    "title": "Shell polish: collapse state resets, collapsed links named only by title, profile footer lacks lotação",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 186,
+    "problem": "`isCollapsed` is plain useState (line 186), so collapsing for a projected meeting is lost on every reload. Collapsed nav links contain only an aria-hidden icon and rely on `title` for their name (line 324), which is fragile for screen readers. The profile footer (lines 395-398) shows name and email, but no unidade or equipe. On a shared UBS computer that is the cue for who is signed in and with which scope, and on phone Sair is drawer → footer → menu → last item (lines 480-486).",
+    "fix": "Persist isCollapsed in localStorage inside try/catch, initialized lazily. Add `aria-label={isCollapsed ? item.name : undefined}` to the Link at line 317. Show the lotação (unidade · equipe) as the second footer line and fall back to email. Add a visible 'Sair' icon button next to the profile trigger in the footer, so signing out takes one tap.",
+    "command": "harden",
+    "screens": "dashboard-desktop, relatorios__bpa-desktop (footer)"
+   },
+   {
+    "id": "SA-14",
+    "severity": "P3",
+    "title": "Auth cards use the floating-layer shadow; 404 lacks Voltar and report options",
+    "file": "apps/frontend/src/local/login.tsx",
+    "line": 87,
+    "problem": "Login (line 87), register (register.tsx:103) and change-password (change-password.tsx:52) cards use the 'Camada' shadow while sitting directly on the page, against the Flat-By-Default rule. NotFound.tsx:22-27 offers only 'Ir para a tela inicial'. There is no history back and no way to report a stale link a colleague shared. The page also scrolls 5px (see SA-06).",
+    "fix": "Remove the shadow-[...] class from the three auth cards and keep the 1px border on the page background. In NotFound, add an outline `Button` 'Voltar' (`onClick={() => history.length > 1 ? navigate(-1) : navigate(home)}`) next to the primary button. Optionally add a 'Avisar a gestão' link that opens Deda with the path, without nominal data.",
+    "command": "polish",
+    "screens": "login-*, criar-conta-*, pagina-que-nao-existe-*"
+   }
+  ]
+ },
+ {
+  "group": "dashboard-indicators",
+  "healthScore": 23,
+  "summary": "The dashboard-indicators group scores 23/40 (Acceptable). This is A's total: 3+3+3+2+2+2+2+2+2+2. The static detector (B) found nothing. Every layout finding comes from the screenshots, and I checked each one against the source. The product's honesty is real: there is a provenance chip on every result, a freshness badge, CVAT notes that explain gaps between the local and federal numbers, and a nominal list with a reason per citizen. The Saúde Brasil 360 identity is applied correctly. The weakness is structure and responsiveness.\n\nThe one blocker (P0) is the 390px phone layout. Cards overflow sideways on the eSF/eAP, eSB and eMulti modality pages and on Vínculos. The cause is in the code: `grid gap-4 md:grid-cols-2 xl:grid-cols-3` has no `grid-cols-1` (feedback-indicadores.tsx L50, territorial.tsx L232), and the IndicatorCard link has no `min-w-0`. Next come the P1s:\n- 'Consulta indisponível' uses the failing-result colour in the table (StatusChip L55, API_UNAVAILABLE: \"bad\") but neutral grey on the cards.\n- Unavailable cards bury the one real result.\n- The indicator detail page leads to no action.\n- The fixed Deda corner button covers content on every phone screen.\n- Resultado Indicadores hides the Classificação column on phone.\n- Card accessibility for screen-reader and keyboard users is weak.\n\nUnderneath all of this, the 'Sala de Situação' north star (DESIGN.md L104) is not met. Nothing says what needs attention, and there is no team × indicator view to project in a meeting.\n\nTwo claims in A needed correcting:\n- ResultTable already sits in the ui Table's `overflow-auto` wrapper (ui/table.tsx L9). What is missing is a scroll cue and a phone layout, not the wrapper.\n- The nominal error state already has `role=\"alert\"` and 'Tentar novamente' (nominal.tsx L158). The recovery gaps are in the cards and in feedback-indicadores.",
+  "findings": [
+   {
+    "id": "DI-01",
+    "severity": "P0",
+    "title": "Indicator card grids overflow the 390px viewport on modality pages and Vínculos",
+    "file": "apps/frontend/src/local/feedback-indicadores.tsx",
+    "line": 50,
+    "problem": "`grid gap-4 md:grid-cols-2 xl:grid-cols-3` has no `grid-cols-1`. Below md the single implicit track sizes to the max-content width of the truncated title, so the cards grow wider than the phone. The same pattern is in territorial.tsx L232 (Vínculos CVAT grid) and L106. indicatorCardLinkClass (IndicatorCard.tsx L26-27) has no `min-w-0`. B measured it: at x=387, 1060 of 1657 rows on esf-eap, 1020 of 1511 on eSB, 365 of 1102 on eMulti and 1234 of 2400 on Vínculos are card surface. Gauges, the '0%' label, num/den counts and indicator names are cut off, and the Deda button sits half off-screen. The Dashboard (L114, `grid-cols-1`) does not break. This blocks the PRODUCT.md requirement that field use works on the phone.",
+    "fix": "Use `grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3` in feedback-indicadores.tsx L50 and territorial.tsx L106/L232. Add `min-w-0` to indicatorCardLinkClass (IndicatorCard.tsx L27) and to the card's inner text column so `truncate`/`line-clamp` can shrink. In territorial.tsx L247/L252, give the native Critério and status selects `w-full min-w-0` (or replace them with the ui Select). Add the four routes at 390px to the visual QA list, with a check that `document.documentElement.scrollWidth <= innerWidth`.",
+    "command": "adapt",
+    "screens": "indicadores-aps__esf-eap-celular, indicadores-aps__indicadores-esb-celular, indicadores-aps__emulti-celular, vinculos-celular"
+   },
+   {
+    "id": "DI-02",
+    "severity": "P1",
+    "title": "'Consulta indisponível' uses the failing-result colour in the table and neutral grey on cards",
+    "file": "apps/frontend/src/components/indicators/StatusChip.tsx",
+    "line": 55,
+    "problem": "pecStatusTone maps `API_UNAVAILABLE: \"bad\"`, so ResultTable on Resultado Indicadores shows a red XCircle chip, the same colour and icon as a 'Regular' (failing) result. IndicatorCard shows the same state as a neutral `<Badge variant=\"secondary\">` with no icon (IndicatorCard.tsx L56, L73). On a projector, a system problem reads as poor team performance. That breaks DESIGN.md's rule that status colour describes the team's situation. The 'Apurado no PEC' and 'Consulta indisponível' chips on cards have no icon, while 'Regular' has one, which also goes against Status Needs Words.",
+    "fix": "Map unavailable, no data and pending source to a neutral or warn tone with a non-judgement icon (Clock or CloudOff), never 'bad'. Render that single StatusChip in both IndicatorCard (replace the Badge at L56/L73) and ResultTable, so the state looks the same everywhere. Keep 'bad' only for official Regular results.",
+    "command": "colorize",
+    "screens": "indicadores-aps__resultado-municipal-desktop, dashboard-desktop, dashboard-celular, indicadores-aps__esf-eap-*"
+   },
+   {
+    "id": "DI-03",
+    "severity": "P1",
+    "title": "Unavailable indicators flood the dashboard and bury the one real result",
+    "file": "apps/frontend/src/pages/Dashboard.tsx",
+    "line": 114,
+    "problem": "With the synthetic data, 'Todos' renders 13 equal-weight cards. Six of them carry an empty grey gauge and the same sentence, 'A consulta dessa fonte do PEC está indisponível.' IndicatorCard renders IndicatorGauge even when not ready (L48). The only real result (C1 0% Regular) has the same weight as the failures, so the screen feels broken before it feels useful. On the phone the user scrolls past about six identical cards (and the capture ends mid-C7 at 2400px). Three CVAT cards also repeat the same four-line limitation paragraph.",
+    "fix": "In Dashboard.tsx L114, show ready results first. Collapse cards with no result into one compact notice, for example '6 indicadores sem consulta no PEC (C2–C7) · motivo · Tentar novamente · Perguntar à Deda', with a disclosure for the individual codes. In IndicatorCard.tsx L48, do not render IndicatorGauge when `!ready`. Show a shared CVAT limitation once per group (a note above the CVAT cards), not in each card.",
+    "command": "distill",
+    "screens": "dashboard-desktop, dashboard-celular"
+   },
+   {
+    "id": "DI-04",
+    "severity": "P1",
+    "title": "Indicator detail page repeats the card and gives no next step",
+    "file": "apps/frontend/src/local/indicator.tsx",
+    "line": 67,
+    "problem": "The overview tab re-renders the same IndicatorCard (L67) next to an 'Evolução Histórica' list that prints ISO months (`month.referenceMonth`, L71, '2025-07'). Values and status words sit mixed in one right-aligned column. There are no Regular/Suficiente/Bom/Ótimo thresholds, no plain-language numerator and denominator, and no call to action. The pending people sit behind a second tab (L64). On desktop the stretched card leaves about 130px empty, and there is no previous/next navigation between C1…C7. A 0/1 denominator is shown as a red judgement with no small-sample caution.",
+    "fix": "In the overview TabsContent (L66-85):\n- Replace the duplicate IndicatorCard with a band scale (Regular → Suficiente → Bom → Ótimo) that uses the official cut-offs and marks the team's position.\n- Add one sentence each for numerator and denominator in SUS terms.\n- Add a primary Button 'Ver N pessoas pendentes' that switches the tab to 'nominal'.\n- Format months as 'jul/2025', with the same formatter as GlobalFilters.\n- Render status months with StatusChip instead of bare words.\n\nAdd previous/next indicator links beside the title. Show a caution when the denominator is below a small threshold.",
+    "command": "layout",
+    "screens": "indicador__C1-desktop, indicador__C1-celular"
+   },
+   {
+    "id": "DI-05",
+    "severity": "P1",
+    "title": "Fixed Deda corner button covers content on phone and desktop",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 93,
+    "problem": "`.deda-corner{position:fixed;right:20px;bottom:20px;min-height:48px}` floats over the page. The main content (pages/Layout.tsx L534) has no bottom padding to reserve space for it. In the screenshots it covers:\n- the 'Equipes ativas' stat icon on the dashboard phone screen\n- the first 'Sem dados' row of Evolução Histórica on C1\n- the 'Denominador' header on Resultado Indicadores\n- the empty-state sentence on Divergência\n- the CNES row of a team card on Equipes\n- the right edge of the Ranking card on the desktop dashboard",
+    "fix": "Reserve the corner: on `main#conteudo` (pages/Layout.tsx L534) add bottom padding equal to the button height plus its offset (e.g. `pb-24` max-sm, `pb-20` sm+). On phones, also use the smaller icon-only state of `.deda-corner` (48px circle). Keep the DESIGN.md 'Botão flutuante' shadow.",
+    "command": "harden",
+    "screens": "dashboard-celular, indicador__C1-celular, indicadores-aps__resultado-municipal-celular, indicadores-aps__divergencia-dados-indicadores-celular, equipes-celular, dashboard-desktop"
+   },
+   {
+    "id": "DI-06",
+    "severity": "P1",
+    "title": "Resultado Indicadores hides the Classificação column on phone and the selects overflow their card",
+    "file": "apps/frontend/src/local/feedback-indicadores.tsx",
+    "line": 66,
+    "problem": "ResultTable renders five columns (Indicador, Resultado, Numerador, Denominador, Classificação). The ui Table already scrolls (`overflow-auto`, ui/table.tsx L9), but at 390px the status column, the one that answers the question, starts off-screen with no scroll cue. The indicator names wrap onto 2-4 lines. The Modalidade/Indicador native selects (L119, L124) inside `grid gap-3 p-4 sm:grid-cols-2` (L117) run past the card border because they have no `w-full min-w-0`.",
+    "fix": "Below `sm`, render ResultTable rows as a stacked list: indicator name, then the classification StatusChip, then Resultado and num/den as a definition list. Keep the table from `sm` up, and add a right-edge fade as a scroll cue. In L117 use `grid grid-cols-1 gap-3 sm:grid-cols-2` and give both selects `w-full min-w-0`, or replace them with the ui Select (see DI-09).",
+    "command": "adapt",
+    "screens": "indicadores-aps__resultado-municipal-celular"
+   },
+   {
+    "id": "DI-07",
+    "severity": "P1",
+    "title": "IndicatorCard announces as one very long link with an unlabelled num/den count",
+    "file": "apps/frontend/src/components/indicators/IndicatorCard.tsx",
+    "line": 26,
+    "problem": "The whole card is wrapped in a single <Link> (indicatorCardLinkClass). Its accessible name becomes everything inside it: code, category, name, provenance, concept, value, '0 / 1' and the limitation paragraph. A screen-reader user hears that 13 times on the dashboard. The numerator/denominator is labelled only by a `title` attribute next to a people icon, so '3 / 2' on M1 reads as '3 of 2 people'.",
+    "fix": "Give the Link an explicit name such as `aria-label={`${code} · ${name}: ${valueText}, ${statusWord}`}`, and mark the limitation paragraph and decorative parts `aria-hidden`. Alternatively, make only the title the link and use a card-wide pseudo-element click target. Replace the title-only count with visible unit-aware text ('0 de 1 pessoa', '3 atendimentos · 2 pessoas') rendered with tabular-nums.",
+    "command": "harden",
+    "screens": "dashboard-*, indicadores-aps__emulti-*"
+   },
+   {
+    "id": "DI-08",
+    "severity": "P2",
+    "title": "Truncated indicator names make C4/C5/C6 indistinguishable, worst when projected",
+    "file": "apps/frontend/src/components/indicators/IndicatorCard.tsx",
+    "line": 45,
+    "problem": "The name uses `truncate`. On the desktop dashboard C4, C5 and C6 all read 'Cuidado da Pessoa…', and 'Cadastro individua…' appears twice. On the modality pages and the phone: 'Cuidado no Desenvolvimento Inf…', 'Média de Atendimentos por Pessoa pela eM…'. Users have to remember codes, and nobody in a meeting room can read them.",
+    "fix": "Replace `truncate` with `line-clamp-2` and add `title={name}`. Reserve two lines (`min-h-[2lh]` or a fixed leading-based min-height) so cards in a row keep equal height. This depends on DI-01's `min-w-0` to work on phone.",
+    "command": "typeset",
+    "screens": "dashboard-desktop, dashboard-celular, indicadores-aps__esf-eap-desktop, indicadores-aps__indicadores-esb-desktop, indicadores-aps__emulti-desktop"
+   },
+   {
+    "id": "DI-09",
+    "severity": "P2",
+    "title": "Three page frames and two kinds of select inside one task flow",
+    "file": "apps/frontend/src/local/feedback-indicadores.tsx",
+    "line": 27,
+    "problem": "Each screen family uses a different header:\n- IndFrame (L27-40): an underlined 'Voltar para Indicadores APS' link plus an icon and h1, with no Atualizar button and no header band.\n- indicator.tsx: back arrow, title and Atualizar.\n- Teams.tsx: icon tile and title, with its own stat-card style.\n\nNative <select> elements (feedback-indicadores L119/L124; indicator-divergences L113/L151; territorial L159/L247/L252) sit next to the Radix Select in GlobalFilters. They differ in height (h-9 or about 40px vs 36px), radius and focus behaviour, so the bottom edges on the Divergência row do not line up. On the indicadores-aps routes the sidebar highlights 'Dashboard'.",
+    "fix": "Extract one PageHeader (back link, h1, subtitle, freshness badge, Atualizar). Use it in IndFrame, indicator.tsx, Teams.tsx and indicator-divergences.tsx. Replace every native select listed with `@/components/ui/select`, and keep the visible <label>. Highlight the 'Indicadores APS' nav item for `/feedback/indicadores-aps/*` routes in pages/Layout.tsx.",
+    "command": "layout",
+    "screens": "indicadores-aps__*, indicador__C1-*, equipes-*"
+   },
+   {
+    "id": "DI-10",
+    "severity": "P2",
+    "title": "Copy names the wrong product, mislabels tabs and leaks ISO dates",
+    "file": "apps/frontend/src/local/feedback-indicadores.tsx",
+    "line": 116,
+    "problem": "L116 reads 'Apuração do SUS Analytics sobre o PEC local', which contradicts the official Saúde Brasil 360 identity. Tabs 'Por Equipe' (which lists indicators of one team, L133) and 'Por Indicador' (which lists months) name the wrong thing, and the 'Indicador' select silently has no effect on 'Por Equipe'. Dates appear as '2025-07' (indicator.tsx L71) and 'Competência 2025-10' (nominal list header) while the filters say 'Outubro 2025'. Vínculos uses the English tab label 'Dashboard'. The badge reads 'eSF/eAP' on the dashboard and 'eSF / eAP' on modality pages.",
+    "fix": "Change L116 to 'Apuração do Saúde Brasil 360 sobre o PEC local.' Rename the tabs to 'Indicadores da equipe' and 'Histórico do indicador'. Show the Indicador select only for the history tab, or label it as applying there. Add one competence formatter ('out/2025') and use it in indicator.tsx L71 and the nominal headers. Use 'Painel' instead of 'Dashboard'. Pick one modality spelling in `modalities` and INDICATOR category labels.",
+    "command": "clarify",
+    "screens": "indicadores-aps__resultado-municipal-*, indicador__C1-*, vinculos-*"
+   },
+   {
+    "id": "DI-11",
+    "severity": "P2",
+    "title": "Nominal and filter components bypass tokens, add resting shadows and use fixed widths",
+    "file": "apps/frontend/src/local/nominal.tsx",
+    "line": 439,
+    "problem": "nominal.tsx hardcodes colours and shadows:\n- `border border-slate-200 bg-white shadow-sm` on the panel (L439)\n- `text-[#231F20]` (L183, L249)\n- `border-slate-200` and `bg-slate-50/80` (L203, L472)\n- raw `#EC1E24` tints (L91, L239)\n\nThe four tinted KPI tiles sit as cards inside a card. GlobalFilters gives every SelectTrigger `bg-white` and fixed widths (`w-36`/`w-24`/`w-48`, L79-150). On the phone the Unidade/Equipe triggers stop at about x=248 instead of filling the width, sit at 36px, below the 44px target, and long names touch the chevron. These classes ignore the night theme and break the DESIGN.md Flat-By-Default Rule (L181).",
+    "fix": "In nominal.tsx, use `bg-card border-border text-foreground` and the status tokens instead of hex and slate. Remove `shadow-sm` from L439, and flatten the KPI tiles into a single dl row without borders. In GlobalFilters, remove `bg-white`, use `w-full sm:w-48` (and similar), add `max-sm:min-h-11` like the tabs, and add `pr-8 truncate` to the trigger value.",
+    "command": "polish",
+    "screens": "vinculos-desktop, vinculos-celular, dashboard-celular, indicadores-aps__divergencia-dados-indicadores-*"
+   },
+   {
+    "id": "DI-12",
+    "severity": "P2",
+    "title": "Error and unavailable states name the problem but offer no cause, retry or contact",
+    "file": "apps/frontend/src/local/feedback-indicadores.tsx",
+    "line": 129,
+    "problem": "The card text 'A consulta dessa fonte do PEC está indisponível', 'Ranking indisponível neste recorte' and the panel error (`<p role=\"alert\" className=\"text-destructive-text\">{panel.error.message}</p>`, L129; similar in IndFrame L37) give no retry, no likely cause (processing delay or permission) and no route to help. On desktop Vínculos, a red 'Consulta ao PEC indisponível.' sits under a table that still shows rows, so data and failure appear together. The nominal list already does this correctly (nominal.tsx L158: role=alert plus 'Tentar novamente').",
+    "fix": "Generalise the nominal.tsx L158 pattern into a shared PecErrorNotice: a short cause, the time of the last attempt, a 'Tentar novamente' button that calls refetch, and 'Perguntar à Deda'. Use it in IndFrame, FeedbackResult, the IndicatorCard unavailable state (or the grouped block from DI-03) and the Vínculos section. When stale rows are still shown, label them 'Dados da última consulta bem-sucedida'.",
+    "command": "harden",
+    "screens": "vinculos-desktop, dashboard-*, indicadores-aps__resultado-municipal-*"
+   },
+   {
+    "id": "DI-13",
+    "severity": "P2",
+    "title": "Divergência gives contradictory guidance and an unexplained disabled export",
+    "file": "apps/frontend/src/local/indicator-divergences.tsx",
+    "line": 113,
+    "problem": "The screen shows '1 de 4 meses selecionados' and then 'Selecione um indicador e ao menos um mês', which tells the user to fix something already done. Exportar is disabled with no reason, and its white-on-pale-blue disabled text is low contrast. The empty state is bare body text, and on the phone the Deda button covers it. Filters are split across two cards (Indicadores/Meses/Ano/Exportar, then Unidade/Equipe/Limpar), unlike the single GlobalFilters card everywhere else.",
+    "fix": "Derive the empty-state message from what is actually missing (no indicator vs no month vs no data). Add a visible reason next to the disabled Exportar ('Selecione um indicador para exportar') via aria-describedby, and use the disabled token styling. Render the empty state in the same Card-based EmptyState used elsewhere. Merge the unit/team filters into the GlobalFilters card.",
+    "command": "clarify",
+    "screens": "indicadores-aps__divergencia-dados-indicadores-desktop, indicadores-aps__divergencia-dados-indicadores-celular"
+   },
+   {
+    "id": "DI-14",
+    "severity": "P2",
+    "title": "Nominal table clips its last column on desktop with no scroll cue, and the summary mixes scopes",
+    "file": "apps/frontend/src/local/nominal.tsx",
+    "line": 203,
+    "problem": "Inside `overflow-x-auto rounded-xl border` (L203), the 9-column table cuts the last header to 'D' and the row action to 'Ver de…' on desktop Vínculos. There is no shadow or fade, so the expand action is hidden. 'Num / Den' wraps onto three lines. The summary puts 'Total no recorte' beside 'Atendidos na página' and 'Pendentes na página'; with pagination these numbers do not add up and readers will misquote them.",
+    "fix": "Add a right-edge fade or sticky last column for the 'Ver detalhes' action, and `whitespace-nowrap` on short headers ('Num/Den'). Drop or merge low-value columns on lg and below. Make the summary scope-consistent: either totals for the whole recorte (from the server) or label all three as 'nesta página'.",
+    "command": "layout",
+    "screens": "vinculos-desktop"
+   },
+   {
+    "id": "DI-15",
+    "severity": "P2",
+    "title": "No team-by-indicator situation view; Equipes is a directory with dead-end cards",
+    "file": "apps/frontend/src/pages/Teams.tsx",
+    "problem": "The DESIGN.md north star 'Sala de Situação' (L104, L113) asks for dense, comparable tables. A coordinator projecting C1–C7 across teams has no matrix. The Equipes cards show only INE/CNES and a 'Cadastro individual' button, and they do not link to that team's indicators. On desktop the active 'Equipes' nav item is hidden behind the sidebar footer, and the half-height cards leave most of the viewport empty.",
+    "fix": "Add a team × indicator table to Equipes (or a dashboard section): rows are teams, columns C1–C7 with a tabular-nums value plus StatusChip, and a legend for the official bands. Make each team row link to the dashboard filtered by `linkParams` for that INE. In pages/Layout.tsx, make the nav list scroll independently of the footer and call `scrollIntoView({block:'nearest'})` on the active item.",
+    "command": "layout",
+    "screens": "equipes-desktop, equipes-celular, dashboard-desktop"
+   },
+   {
+    "id": "DI-16",
+    "severity": "P3",
+    "title": "Dashboard spends space on vanity tiles, filler panels and a redundant gauge",
+    "file": "apps/frontend/src/pages/Dashboard.tsx",
+    "line": 95,
+    "problem": "The stat row (L95) leads with 'Indicadores 21 / Catálogo Saúde Brasil 360', and on the phone the four single-column tiles take about 430px before any indicator. 'Problemas de Dados 47' is not shown as a ratio of the 51 active registrations, so the real alarm (47 of 51) is lost. The bottom panels (L168: Cobertura Vacinal and Visitas Domiciliares, each one sentence plus a button; Condições Crônicas repeats C4/C5 as '—') read as filler. The half-donut gauge repeats the number with different rounding (67% vs 66,67%). Nothing tells the team what needs attention this week.",
+    "fix": "Replace the catalog-count tile with an attention summary ('C1 abaixo da meta · 1 pessoa pendente · ver lista'). Express data problems as '47 de 51 cadastros sem CPF/CNS'. Use `grid-cols-2` for the stat tiles on phone. Remove or merge the one-sentence panels and Condições Crônicas until they have data. Replace the gauge with the band scale from DI-04, or make it match the printed value's rounding.",
+    "command": "distill",
+    "screens": "dashboard-desktop, dashboard-celular"
+   },
+   {
+    "id": "DI-17",
+    "severity": "P3",
+    "title": "Permanent warning-styled freshness badge and small casing inconsistencies",
+    "file": "apps/frontend/src/components/filters/GlobalFilters.tsx",
+    "problem": "'Dados processados até 31/10/2025' uses yellow warning styling on every screen, with no note on whether that date is normal or late, so it becomes noise. 'Limpar Filtros' is title case while other buttons use sentence case. The Dashboard nav item's chevron truncates its subtitle to 'Visão geral dos…'. CVAT descriptions and status chips are set at about 11px.",
+    "fix": "Show the freshness badge neutral when the processing date is within the expected lag, and switch to warn only when it is late, with the expected date in the text. Use 'Limpar filtros'. Let nav subtitles wrap to two lines, or drop the chevron on the active item. Raise CVAT descriptions and chips to at least 12px (text-xs) per the DESIGN.md type scale.",
+    "command": "quieter",
+    "screens": "all"
+   }
+  ],
+  "strengths": [
+   "Source honesty is built into every result. Provenance chips ('Apurado no PEC', 'Fonte pendente', 'Evidência parcial'), the processing-date badge and the CVAT notes explain in SUS language why local and federal results differ. This is the product's clearest differentiator.",
+   "StatusChip pairs a lucide icon with a word, uses dark text tones for AA contrast and puts saturated colour only in the tint and border. The gauge is aria-hidden because the value is printed as text. The nominal chips ('CI: Defasado (01/01/2022)', 'CDT: Ausente') tell an ACS exactly what to fix, and the nominal error state already has role=alert plus 'Tentar novamente'.",
+   "The identity is applied with restraint: the four-colour ribbon on the header and nominal panel only, blue only for action and selection, Open Sans and tabular numbers throughout. Filters travel in linkParams from the dashboard to the detail page to the nominal list, so a filtered view can be shared and survives navigation.",
+   "Loading states are specific: CardGridSkeleton and TableSkeleton carry labels ('Consultando o PEC local…'), and tabs and buttons already get `max-sm:min-h-11` touch targets."
+  ]
+ },
+ {
+  "group": "acs-territory",
+  "healthScore": 25,
+  "summary": "Overall: acceptable, scoring 25/40 (heuristic scores 3,3,3,1,3,2,3,2,2,3). This group is strongly specific to the SUS domain and honest about where its data comes from. Shared source and recency signals: the global 'Dados processados até' chip and the per-result 'Fonte PEC local · período · Consulta em' line. Per-screen honest notices appear on Aedes/Cardiovascular. The composition, though, is a generic admin template: icon + H1, filter card, stat tiles, table. It does not reach the 'Sala de Situação' north star. No screen opens on who needs attention in a microárea this week. /acs and /acs/timeline land on an empty 'Defina os filtros e clique em Buscar' state. On phone, users scroll through about 900px of form before any result.\n\nThe one P0 is on phone. Every data table is cut at 390px inside overflow-x containers (min-w-[680px] etc.) with no hint that it scrolls. The columns that drive the decision fall off-screen: Situação, Visitado/Dias, Resultado, Realização, and the 'Concluir' action on /acs/tarefas. This breaks PRODUCT.md's mobile requirement and DESIGN.md's 'mesmo conteúdo e mesmas ações'.\n\nThere are seven P1s:\n- **Desktop overflow:** /cidadaos-visitados at 1440px overflows sideways, so the fixed sidebar clips the title, filters and names.\n- **Navigation:** three overlapping navigation systems, with three names for the same history page.\n- **Errors:** one vague 'Consulta ao PEC indisponível' error that replaces whole screens and is shown three different ways.\n- **Status colour:** pills and numbers carry status by colour alone, with an off-palette orange as a fourth status.\n- **Deda button:** the corner button covers inputs and buttons on phone, and nothing reserves space for it.\n- **Form-first entry:** screens open on filter forms and start empty.\n- **Touch targets:** several controls on phone are 12–32px.\n\nP2/P3 issues are shell and token drift (PecTerritoryWorkspace has its own ribbons, hard-coded hexes and a back link to /feedback), the browser's native date and month pickers, overload on Desempenho, the internal name 'SUS Analytics' in user copy, naming mismatches, and small polish items.\n\nThe static detector found nothing (`[]`). Every issue here comes from the screenshots or the code review. Line numbers were checked against the current working tree. Limits: territorio, territorio/microareas, saude-mulher and gamificacao only rendered their error state, so their data views were not assessed. The English 'October 2025' / 'mm/dd/yyyy' text in the date and month pickers may come from the capture browser's locale.",
+  "strengths": [
+   "Source honesty is built into the design. The global 'Dados processados até 31/10/2025' chip, the per-result 'Fonte PEC local · 01/06/2025 a 31/10/2025 · Consulta em…' line, and the Aedes/Cardiovascular notices that name exactly which bases the PEC lacks all deliver Product Principle 3.",
+   "/acs/tarefas is the clearest path from data to action. It derives revisits from PEC ausência/recusa, separates PEC-identified, app-pending and completed counts, filters in-page, exports CSV, and offers 'Concluir' with toast feedback. The operational state is stored outside the read-only PEC.",
+   "Power-user plumbing: filters and tabs persist in the URL, so links can be shared in meetings. Every list exports (CSV/XLSX/PDF). Headers are sortable with aria-sort, row expanders have labels, and the 'Colunas de gestão' toggle and min/max-bounded date inputs are in place.",
+   "The vocabulary is native SUS/e-SUS (microárea, CNES/INE, desfecho, CI, busca ativa, ACS/TACS). The shell keeps the official SB360 identity (logo, 4-colour ribbon, #183EFF, Open Sans), and the Situação pills on cidadãos-visitados already pair icon and word for Em dia, Sem realizada and inconsistency."
+  ],
+  "findings": [
+   {
+    "id": "AT-01",
+    "severity": "P0",
+    "title": "On phone, tables cut off the decision column and the primary action",
+    "file": "apps/frontend/src/local/territory-workspaces.tsx",
+    "line": 286,
+    "screens": "cidadaos-visitados, familias-visitadas, vinculo-acompanhamento__acompanhamento, desempenho-por-microarea, acs__tarefas, acs__ranking, insights (all -celular)",
+    "problem": "At 390px every table sits in an overflow-x container with a fixed minimum width, and nothing shows that it scrolls. Minimum widths: min-w-[680px] at line 286, the families table min-w-[640px] at 738, the Desempenho result table min-w-[660px] at 429. Only Nome/Nascimento/Idade/Mãe stay visible. Situação, Visitado/Dias, Resultado, Realização (acs.tsx 284) and the 'Concluir' button on tarefas (acs.tsx 438) are off-screen right, so an ACS in the field cannot see who is pending or act. Names and CI chips wrap onto 3–4 lines and are clipped. This breaks PRODUCT.md ('Toda tela precisa funcionar bem em celular') and DESIGN.md ('mesmo conteúdo e mesmas ações').",
+    "fix": "Below md, render each row as a stacked list item instead of a table row. Line 1: Nome with the Situação pill right-aligned. Line 2: 'MA 01 · última visita 31/10 · 12 dias'. The primary action ('Concluir', 'Detalhes') becomes a full-width 44px button. Keep the <table> for md and up (e.g. `hidden md:table` plus a `md:hidden` <ul>). Move Nascimento, Mãe and CI into the existing row expander. Interim fix if cards are not feasible: reorder columns so Situação or Ação is column 2, make the name cell `sticky left-0 bg-card`, and add a right-edge fade as a scroll cue. Apply the same pattern to acs.tsx (ranking ~283, tarefas ~410–440), modules.tsx (insights ~190) and the Desempenho tables (territory-workspaces.tsx 429, 543).",
+    "command": "adapt"
+   },
+   {
+    "id": "AT-02",
+    "severity": "P1",
+    "title": "/cidadaos-visitados overflows sideways at 1440px; the fixed sidebar covers content",
+    "file": "apps/frontend/src/local/territory-workspaces.tsx",
+    "line": 772,
+    "screens": "cidadaos-visitados-desktop",
+    "problem": "The desktop capture shows the document about 1560px wide and scrolled about 118px right. The fixed 256px sidebar covers the start of the content: the title reads '…dãos Visitados', the link reads 'dulo', the month filter reads 'ubro', and table names are cut. No other desktop screen in the group does this. The PecTerritoryWorkspace <section> (line 772) and its children have no min-w-0, so something wide escapes its overflow container: the filter row, the legend or the table.",
+    "fix": "Add `min-w-0` to the section at line 772, to the `max-w-[1440px]` wrapper and to every grid/flex child in Workspace. Make sure only the table's own `overflow-x-auto` wrapper scrolls (DESIGN: 'Tabelas largas rolam na horizontal dentro do próprio contêiner'). Let the filter bar and legend wrap (`flex-wrap`). Verify at 1440px and 1280px that `document.documentElement.scrollWidth === innerWidth`. Better still, move the screen onto ModuleFrame (see AT-08), whose containers are already constrained.",
+    "command": "layout"
+   },
+   {
+    "id": "AT-03",
+    "severity": "P1",
+    "title": "Gestão ACS has three overlapping navigation systems and three names for one page",
+    "file": "apps/frontend/src/local/acs.tsx",
+    "line": 70,
+    "screens": "acs, acs__ranking, acs__timeline, acs__tarefas, cidadaos-visitados, desempenho-por-microarea",
+    "problem": "The sidebar has 6 Gestão ACS sub-items. /acs adds a 10-trigger TabsList (acsTabs, lines 70–81, rendered at 1037–1041): 4 wrapped rows on phone, with 'Metas' orphaned on desktop. Ranking and Tarefas add a 4-pill nav (`pages`, lines 84–89, rendered at 893–899). That pill nav is missing on /acs/timeline, because line 1046 renders VisitsWorkspace without ScopedAcs. 'Tarefas', 'Histórico' and 'Desempenho' each exist both as a tab and as a separate page. The history page is called 'Histórico de visitas' (sidebar), 'Linha do tempo' (pill) and 'Timeline de Visitas' (H1, line 87, an anglicism). Users cannot build a mental map, and the same view reached by different routes uses different filters.",
+    "fix": "Use one model: each sidebar sub-item is a route. Delete the `pages` pill nav, and reduce the acsTabs TabsList to the views of one dataset (Lista / Mapa / Produção, at most 4–5). Fold Comparativo, Auditoria and Metas into one 'Gestão' route or a secondary menu, and drop the Tarefas, Histórico and Desempenho tabs, which duplicate routes. Use one term, 'Histórico de visitas', as both the title and the label at line 87. Keep the active sidebar item as the single 'where am I' signal.",
+    "command": "distill"
+   },
+   {
+    "id": "AT-04",
+    "severity": "P1",
+    "title": "The vague PEC error swallows whole screens and is shown three different ways",
+    "file": "apps/frontend/src/local/modules-ui.tsx",
+    "line": 59,
+    "screens": "territorio, territorio__microareas, saude-mulher, gamificacao, vigilancia__cardiovascular, insights",
+    "problem": "ModuleQueryState (lines 59–66) shows only `error.message` ('Consulta ao PEC indisponível.') plus 'Tentar novamente', with no icon. It does not say which block failed, the cause (timeout, PEC offline, processing lag), the scope, or when it last worked. On /saude-mulher it replaces the whole page, so the C7/C3 links are lost, which violates DESIGN's Nothing Blocks Rule. The same failure appears elsewhere in other forms:\n- a neutral 'Consulta indisponível' Badge with no retry and no red (care-views.tsx 114, 185, 209; modules.tsx 190);\n- a bare `<p role=alert>` (territory-workspaces.tsx 192, 641, 729, 781);\n- a neutral bordered box (acs.tsx 107–113).\nIn a projected meeting this reads as 'the system is broken', with no next step.",
+    "fix": "Create one ErrorBlock in modules-ui.tsx with: a lucide AlertTriangle icon; a title naming the block ('Não foi possível carregar o mapa do território'); a cause line when known; the scope (unidade · equipe · competência); the time of the last successful load (from the React Query cache's dataUpdatedAt); 'Tentar novamente'; and a secondary path (open the indicator, ask Deda). Use status-red tokens (#A81318 text, border-[#EC1E24]/35). Render it per block, and keep the ModuleHeader, filters, method links and any cached data visible (placeholderData/keepPreviousData already exists in acs.tsx). Replace the neutral Badges in care-views.tsx and modules.tsx and the bare <p role=alert> elements with this component, retry included.",
+    "command": "harden"
+   },
+   {
+    "id": "AT-05",
+    "severity": "P1",
+    "title": "Status shown by colour alone on many pills and numbers; off-palette orange; 'Sem mãe' shown twice",
+    "file": "apps/frontend/src/local/territory-workspaces.tsx",
+    "line": 51,
+    "screens": "cidadaos-visitados, vinculo-acompanhamento__acompanhamento, desempenho-por-microarea, acs__tarefas, acs__ranking",
+    "problem": "StatusPill (line 61) does not require an icon, so many call sites render colour plus a word, or colour plus a number:\n- outcome pills such as 'Ausente' (line 336);\n- 'Sem mãe' in the Mãe column (308);\n- the Desempenho count pills and coverage chips '12% · 6/50' (444–458), with stat values 44 red and 2 amber;\n- the tarefas 'Ausente'/'Pendente' Badges (acs.tsx 419, 426);\n- 'Realização 85,7%' in green on the ranking.\nThis breaks DESIGN's Status Needs Words Rule (icon and word) and fails for colour-blind users and phones in sunlight. The tone `inconsistency` (line 55) uses Tailwind orange, a fourth status hue not in DESIGN.md. 'Sem mãe' appears both in the Mãe column and in Situação, which turns acompanhamento into a red/amber wall with no hierarchy. The legend is colour dots only.",
+    "fix": "Make StatusPill take a required `icon: LucideIcon` and derive it from the tone: ok gets CheckCircle2, warn gets Clock3, danger gets XCircle, attention gets AlertTriangle. Change `inconsistency` to the amber tokens (border-[#D9A700]/45 bg-[#FFD000]/20 text-[#7A5600]) with AlertTriangle. In the Mãe column, show missing data as plain muted text ('—', with title 'Não informada'). Keep a single 'Cadastro incompleto' flag in Situação. In Desempenho, leave count values in ink, or add words ('44 sem ocorrência'). Allow at most one red pill per row, the primary situação. Put the same icons in the legend.",
+    "command": "colorize"
+   },
+   {
+    "id": "AT-06",
+    "severity": "P1",
+    "title": "Screens open on long filter forms or an empty pre-search state",
+    "file": "apps/frontend/src/local/acs-visits.tsx",
+    "line": 261,
+    "screens": "acs, acs__timeline, cidadaos-visitados, desempenho-por-microarea (both viewports)",
+    "problem": "/acs and /acs/timeline render 'Defina os filtros e clique em Buscar para consultar as visitas.' (line 261) before showing any data. Every filter change needs an explicit Buscar. On phone, 8–9 fields plus 3–4 scope selects take about 900px before the first result. This contradicts the 'Sala de Situação' north star and Principle 1: the professional has to work before seeing who needs attention.",
+    "fix": "Run the default query on load with the user's lotação team, the current competência and desfecho=all, and show results immediately. Keep Unidade/Equipe/Competência visible. Below md, collapse the rest (Microárea, Desfecho, Ocupação, Cidadão, Código do profissional, Recência) into a 'Mais filtros (n ativos)' <details> or Collapsible. Replace free-text Microárea with the same select that ranking and tarefas use. Consider applying selects immediately and keeping Buscar only for text fields.",
+    "command": "layout"
+   },
+   {
+    "id": "AT-07",
+    "severity": "P1",
+    "title": "On phone, the Deda corner button covers fields and buttons; no space is reserved for it",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 93,
+    "screens": "acs, acs__ranking, acs__timeline, acs__tarefas, desempenho-por-microarea, vigilancia__aedes, vigilancia__cardiovascular, qualidade, insights (-celular)",
+    "problem": "`.deda-corner` is fixed at right:20px, bottom:20px, with a minimum height of 48px. On the first phone viewport it covers the Microárea input (/acs), 'Limpar filtros' (/acs/timeline, label cut to 'Limpar filtr'), 'Exportar CSV' (ranking), the 'Ações mecânicas' label (aedes), the search input (qualidade) and the C2/C3 rows (insights). Nothing reserves space for it at the bottom, so the last row or button on a page can always end up under it. It does not appear in the captures of cidadaos-visitados, familias-visitadas and acompanhamento, so its presence is inconsistent.",
+    "fix": "Below 768px, reserve the space: give <main id=\"conteudo\"> (pages/Layout.tsx 534) bottom padding of `calc(48px + 20px + env(safe-area-inset-bottom))`. Shrink the button to a 44px icon-only circle at right/bottom 12px, and optionally hide it while a form field has focus. Check why the territory-workspace routes do not render it (min-h-screen section or a route-level condition) so it shows the same way everywhere.",
+    "command": "adapt"
+   },
+   {
+    "id": "AT-08",
+    "severity": "P1",
+    "title": "Touch targets of 12–32px on phone",
+    "file": "apps/frontend/src/local/acs.tsx",
+    "line": 1037,
+    "screens": "acs, cidadaos-visitados, vinculo-acompanhamento__acompanhamento, acs__ranking, territorio (-celular)",
+    "problem": "Measured in the captures:\n- The 10 /acs tab triggers are about 24px tall in 4 wrapped rows (line 1037).\n- The 'Colunas de gestão' checkbox is about 12px.\n- The Lista/Resultado/Mapa segmented control is about 26px (territory-workspaces.tsx 649, 733).\n- The pill nav (size=\"sm\", acs.tsx 895) and the /territorio pills are about 32px.\n- The 'Limpar Filtros' text button is about 32px.\nThese are hard to hit for an ACS in the field, and the long tab sequence also slows keyboard users.",
+    "fix": "Below md, give interactive controls a minimum height of 44px (`min-h-11 md:min-h-9`) on TabsTrigger, the segmented control and the pill links. Wrap the checkbox in a label with 44px padding (`flex min-h-11 items-center gap-2`). Reduce the number of tabs first (AT-03). Where there are still more than 4 views, use a horizontally scrolling single-row TabsList (`flex-nowrap overflow-x-auto`) instead of 4 wrapped rows.",
+    "command": "adapt"
+   },
+   {
+    "id": "AT-09",
+    "severity": "P2",
+    "title": "Territory workspace screens use a second, off-system page shell",
+    "file": "apps/frontend/src/local/territory-workspaces.tsx",
+    "line": 772,
+    "screens": "cidadaos-visitados, familias-visitadas, desempenho-por-microarea, vinculo-acompanhamento__acompanhamento",
+    "problem": "PecTerritoryWorkspace does not use ModuleHeader. Lines 772–776 add a second 6px inset ribbon, a smaller inline MapPin H1, and hard-coded #F7F9FC/#183EFF/#231F20 instead of tokens. The 'Voltar ao módulo' link is wired to /feedback/... even though the sidebar files these pages under Gestão ACS. Lines 416 and 541 add more `sb360-ribbon` strips inside cards, so Desempenho shows the ribbon 3–4 times, against DESIGN's 'precisão, não volume'. On /familias-visitadas no sidebar sub-item is active. The group reads as two products.",
+    "fix": "Wrap these pages in ModuleFrame/ModuleHeader (modules-ui.tsx 15–42). Delete the ribbons at lines 416, 541 and 774. Replace 'Voltar ao módulo' with a breadcrumb taken from the active nav group, and add 'Famílias visitadas' to the Gestão ACS sidebar group. Swap bg-[#F7F9FC], text-[#183EFF] and text-[#231F20] for bg-background, text-primary and text-foreground. Give the families 'Buscar', 'PDF/XLSX da página' and 'Detalhes' the same lucide icons used on cidadaos-visitados.",
+    "command": "polish"
+   },
+   {
+    "id": "AT-10",
+    "severity": "P2",
+    "title": "Desempenho por microárea overloads one scroll and reads as blame",
+    "file": "apps/frontend/src/local/territory-workspaces.tsx",
+    "line": 446,
+    "screens": "desempenho-por-microarea",
+    "problem": "One scroll stacks a 9-field form, a method note, a ranking table, 8 nested stat tiles (cards inside a card, which DESIGN forbids), a days input, a coverage table and four method paragraphs. Every 'A visitar/Dia' cell prints 'Informe os dias' (line 446) until an unlabelled input is filled. The ranking puts '1º' next to a red '12% · 6/50' chip, and 'Pessoas sem ocorrência 44' is big red with no link to the list, which contradicts Principle 1. Projected in a team meeting, this reads as judgement, not a plan.",
+    "fix": "Prefill 'Dias de trabalho disponíveis' with the working days left in the competência, and show '—' plus a single hint by the input instead of repeating 'Informe os dias'. Move the method paragraphs into one 'Como calculamos' <details>. Render the stats as a borderless <dl> grid inside the panel. Order the ranking by 'pessoas a visitar' (noCompleted) by default, with an icon+word chip. Make each count a link to the filtered list.",
+    "command": "distill"
+   },
+   {
+    "id": "AT-11",
+    "severity": "P2",
+    "title": "Inconsistent period and microárea controls: native browser pickers vs pt-BR selects",
+    "file": "apps/frontend/src/local/acs.tsx",
+    "line": 913,
+    "screens": "acs, acs__ranking, acs__tarefas, acs__timeline, gamificacao, cidadaos-visitados",
+    "problem": "Competência uses a native <Input type=\"month\">, and Data da visita uses type=\"date\": acs.tsx 913, 936; acs-visits.tsx 232–234; modules.tsx 46; territory-workspaces.tsx 629. They render browser-locale text ('October 2025', 'mm/dd/yyyy'), while GlobalFilters on sibling screens shows 'Outubro' + '2025' selects. Microárea is free text on /acs and /acs/timeline but a select on ranking and tarefas. In the /acs grid the selects are about 40px and the inputs about 36px, so rows are uneven. Gamificação has no unit/team filter.",
+    "fix": "Use the GlobalFilters month/year selects (or a shared CompetenceSelect) for competência everywhere. Use a pt-BR formatted date control (Popover + Calendar with ptBR locale, showing dd/mm/aaaa). Use the microárea select from ranking and tarefas. Set every field to the 36px input token (h-9). Add ModuleScopeFilters to gamificacao.",
+    "command": "harden"
+   },
+   {
+    "id": "AT-12",
+    "severity": "P2",
+    "title": "Internal product name 'SUS Analytics' appears in user-facing copy",
+    "file": "apps/frontend/src/local/acs.tsx",
+    "line": 340,
+    "screens": "acs__tarefas, gamificacao, configurações/sistema",
+    "problem": "The official identity is Saúde Brasil 360, yet user copy says:\n- 'Tarefa concluída no SUS Analytics.' / 'reaberta no SUS Analytics.' (acs.tsx 340);\n- 'fica registrada no SUS Analytics Web' (acs.tsx 364);\n- 'Pontuação operacional do SUS Analytics' (modules.tsx 72);\n- 'registro de conquistas do SUS Analytics' (modules.tsx 91);\n- 'As consultas do SUS Analytics…' (modules.tsx 119).\nTeams do not know this name.",
+    "fix": "Replace these with 'no Saúde Brasil 360' or 'neste painel', e.g. 'Tarefa concluída neste painel.' and 'A situação operacional fica registrada no Saúde Brasil 360, não no PEC.'",
+    "command": "clarify"
+   },
+   {
+    "id": "AT-13",
+    "severity": "P2",
+    "title": "Stat tiles are not actionable and leave an orphan tile on phone",
+    "file": "apps/frontend/src/local/acs.tsx",
+    "line": 135,
+    "screens": "acs__tarefas, qualidade",
+    "problem": "Metrics uses `grid-cols-2 lg:grid-cols-4`. With 3 items, tarefas leaves an orphan third tile on phone and an empty fourth slot on desktop. On /qualidade (modules-quality.tsx 155), 'Sem CPF preenchido 51' is neutral and not clickable, though Principle 1 says every number opens its list.",
+    "fix": "Size the grid to the item count (e.g. `grid-cols-3` with compact labels when there are 3 items, or `[&>*:last-child:nth-child(odd)]:col-span-2` on phone). Make the quality stat tiles <Link>s to the matching tab (Sem CPF, Óbitos), with a visible hover/focus state.",
+    "command": "layout"
+   },
+   {
+    "id": "AT-14",
+    "severity": "P3",
+    "title": "The same page has different names in the sidebar, tabs and headings",
+    "file": "apps/frontend/src/local/territory-views.tsx",
+    "line": 21,
+    "screens": "territorio, territorio__microareas, vigilancia__aedes, insights",
+    "problem": "Mismatched names:\n- 'Mapeamento de Território' (line 21) vs sidebar 'Mapa do Território';\n- 'Remapeamento Inteligente' (24) vs 'Remapeamento';\n- 'Mapeamento de Microáreas ACS' vs 'Microáreas ACS'. These four pills differ only at the end, and on phone they stack into 4 rows.\n- The tab 'Vigilância vetorial' (care-views.tsx 151) vs the H1 'Vigilância Aedes aegypti'.\n- The /insights H1 'Análises de saúde' uses the Activity icon while the sidebar uses TrendingUp.\n- territorio/microareas repeats the territorio subtitle word for word.\n- Competência appears as ISO '2025-10' in insights headers, where it breaks at the hyphen on phone.",
+    "fix": "Use one short label everywhere: 'Território', 'Microáreas', 'Remapeamento', 'Sugestões'; 'Aedes aegypti'. Use the same icon in the sidebar and the header. Write a distinct subtitle for microáreas. Format competência as 'out/2025' with a pt-BR formatter.",
+    "command": "clarify"
+   },
+   {
+    "id": "AT-15",
+    "severity": "P3",
+    "title": "The 'até 31/10' chip on phone has no subject",
+    "file": "apps/frontend/src/local/freshness-badge.tsx",
+    "line": 46,
+    "screens": "all -celular",
+    "problem": "In compact mode the chip shows only 'até 31/10'. On phone, users lose the information that this is the PEC processing date, which is the product's key honesty signal.",
+    "fix": "Render 'Dados até 31/10' in compact mode, keep the warning icon, and set the full label as aria-label/title.",
+    "command": "clarify"
+   },
+   {
+    "id": "AT-16",
+    "severity": "P3",
+    "title": "Disabled primary button is illegible; small polish gaps",
+    "file": "apps/frontend/src/components/ui/button.tsx",
+    "line": 9,
+    "screens": "qualidade, acs__tarefas, cidadaos-visitados, vinculo-acompanhamento__acompanhamento",
+    "problem": "`disabled:opacity-50` turns the primary 'Pesquisar' button into white on #8A9DFF (about 2.5:1), so the label is hard to read. WCAG exempts disabled controls, but this still hurts on projected screens. Other issues:\n- Disabled 'Anterior'/'Próxima' are pale grey.\n- The /qualidade placeholder carries the instruction ('Nome com 3 letras ou documento completo', modules-quality.tsx 108) and is truncated on phone, as is the tarefas filter placeholder.\n- 'Situação' is the only bold column header.\n- 'Limpar Filtros' is title-cased (GlobalFilters.tsx 167) while /acs uses 'Limpar filtros'.\n- The /qualidade segmented tabs centre their second row.",
+    "fix": "Style the disabled state with muted surface and muted-ink text (`disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100`) instead of opacity. Move instruction text to helper text under the label and keep the placeholder short ('Nome ou documento'). Make header weights consistent. Use sentence case: 'Limpar filtros'. Left-align wrapped tab rows (`justify-start`).",
+    "command": "polish"
+   }
+  ]
+ },
+ {
+  "group": "reports-feedback",
+  "healthScore": 21,
+  "summary": "Reports-feedback scores 21/40 (Acceptable). The copy uses the product's own vocabulary, but the compositions are generic. Relatórios carries real product language: competência/CNES/INE, a freshness chip, a five-state source chip, and Fonte pendente cards that explain why an artefact is missing. The Feedback hub is a generic 21-tile launcher, and the consultations are CRUD filter-then-table pages that list people but do not say who needs attention.\n\nTwo problems recur across the group. First, phone layouts break: at 390px every consultation table hides the column the screen exists for, with no scroll cue, and the fixed Deda corner button (deda.css:93) covers inputs, selects and table cells. Second, three different competência/date grammars leak English and US formats ('October 2025', '10/01/2025') into a pt-BR product.\n\nRelatórios opens on a wall of red 'Consulta indisponível' chips captioned with database table names, with no cause and no retry. Projected in a meeting, that reads as 'the system is broken'.\n\nAll findings were checked against the code and the screenshots. Two claims were dropped:\n- The CSV formula-injection concern: shared/local-csv.ts csvCell already prefixes =,+,-,@ for both the reports.tsx export and the CEO export.\n- The 'sidebar ends at 900px' observation: the sidebar is position:fixed h-full (pages/Layout.tsx:280), so this is an artefact of the full-page capture.\n\nThe wrong sidebar highlights are a deliberate but confusing mapping in feedback.tsx (sidebarHref \"/\" for Saúde Bucal and \"/relatorios\" for UPA, Imunização and CAPS), not a matching bug. The detector returned [] on all 7 files. The relatorios/ras and relatorios/incidencia screens were not captured, so they were not checked.",
+  "strengths": [
+   "Honest source-status vocabulary per DESIGN.md: reportStatus (reports.tsx:28-32) maps five states to an icon, a word and the dark-text color pairs. The BPA and 'Cobertura vacinal oficial' cards explain why the official output is not produced here instead of faking a number (Product Principle 3).",
+   "The Nothing Blocks Rule holds. Each report section is its own card. keepPreviousData keeps the old table on screen with an 'Atualizando…' chip and aria-busy. Skeletons carry a label. Consultation errors offer 'Tentar novamente' (feedback-consultas.tsx:228). The freshness chip shortens to 'até 31/10' on phone.",
+   "Scope travels with the user: feedbackScopedHref (feedback.tsx:153) carries cnes/ine/competencia across hub, module and consultation. Sortable headers expose aria-sort. Report tabs use min-h-11 touch targets.",
+   "CSV exports are already protected against formula injection. shared/local-csv.ts csvCell prefixes leading =,+,-,@ and is used by backend/local/reports.ts and feedback-ceo.tsx, so the '=1+1' synthetic payload is safe to export."
+  ],
+  "findings": [
+   {
+    "id": "RF-01",
+    "severity": "P0",
+    "title": "On phone, every consultation table hides the column the screen exists for, with no scroll cue",
+    "file": "apps/frontend/src/local/feedback-consultas.tsx",
+    "line": 136,
+    "problem": "The tables keep their desktop column order and scroll horizontally inside the card at 390px, with no scrollbar, shadow or fade. The cut-off column is always the purpose column:\n- Condições Saúde: 'Condições de saúde' shows as 'C', 'Ges…'.\n- Dose imunizante: Imunizante is cut mid-word; Dose and Data da aplicação are missing.\n- Agendamentos: 'Data e hora' is missing.\n- Cadastro individual: CDT and the expand chevron are missing.\n- Relatório atendimentos: the table ends at 'Noit'.\n- UPA: 'Total do dia' is missing (feedback-urgent-care.tsx).\n- CEO: 'Quantidade' is missing (feedback-ceo.tsx).\n- Avaliação: 'Percentual de avaliações', the only meaningful number, is missing (feedback-evaluations.tsx).\nACS use these lists for busca ativa in the field, and PRODUCT.md requires every screen to work on a phone.",
+    "fix": "Add a per-view `primary` column list to the feedbackViews spec (shared/feedback-consultas.ts). Below md, render each row as a stacked card instead of the <Table>:\n- name as the title;\n- the primary columns as a <dl> with tabular-nums;\n- the detail toggle as a full-width 'Ver detalhes' button, min-h-11.\nKeep the table at md and up, and add a right-edge fade on the overflow container as a scroll cue. In feedback-ceo.tsx, drop 'Sequência' on phone and put Quantidade next to Procedimento. In feedback-urgent-care.tsx, render each day as a card with 'Total do dia' first and the risk counts as labelled chips. In feedback-evaluations.tsx, replace the 6-column one-row table, which repeats the filter values, with three metric tiles (Atendimentos, Avaliações, % avaliações) in metric typography.",
+    "command": "adapt",
+    "screens": "vinculo-acompanhamento__condicoes-saude-celular, __cadastro-individual-celular, __agendamentos-celular, __avaliacao-atendimento-celular, imunizacao__dose-imunizante-celular, upa__atendimentos-classificacao-celular, saude-bucal__ceo-celular, feedback__relatorio-atendimentos-celular"
+   },
+   {
+    "id": "RF-02",
+    "severity": "P1",
+    "title": "The fixed Deda corner button covers inputs, selects and table cells on every phone screen",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 93,
+    "problem": ".deda-corner is position:fixed at right:20px, bottom:20px, min-height 48px, and nothing reserves space for it. In the captures it covers:\n- the 'Faixa etária' and 'Agrupamento' select chevrons (relatorios, personalizados);\n- the 'Profissional' and 'Imunizante ou dose' inputs;\n- the MA/Condições cells and the CBO cell;\n- the context line 'Competência 10/2025 · … Equipe sintética APS' (comparativo, imunizacao);\n- tile labels on the Feedback hub.\nOn desktop it covers the 'Consulta indisponível' chip and the 'Critérios e fontes' bar. At 200% zoom it will cover more.",
+    "fix": "Reserve the button's footprint in the content area: add padding-bottom of calc(48px + 20px + env(safe-area-inset-bottom)) to the main content container in pages/Layout.tsx and the same scroll-padding-bottom, so the last control can always scroll clear of it. Below sm, shrink the corner to a 44px icon-only button anchored at right:12px. Also hide it while a text input inside the page has focus, so it never sits over the field being typed in.",
+    "command": "adapt",
+    "screens": "all *-celular in the group; relatorios-desktop, relatorios__bpa-desktop, relatorios__imunizacao-desktop, feedback-desktop"
+   },
+   {
+    "id": "RF-03",
+    "severity": "P1",
+    "title": "Report cards show database table names, and failed sources give no cause and no next step",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 91,
+    "problem": "ReportSectionCard prints section.source (tb_fat_atendimento_individual, tb_fat_vacinacao_vacina…) as the second line of every card. PRODUCT.md rules out software jargon. API_UNAVAILABLE renders only 'Consulta ao PEC indisponível.', with no cause, no per-section retry and no next action. On Produção, 4 of 7 cards are red or grey failures, and the one real result is a one-cell table ('Registros / 1'). Projected in a team meeting, the page reads as 'system down' rather than 'the PEC origin is behind'.",
+    "fix": "In ReportSectionCard:\n- Move section.source into the existing 'Critérios e fontes' disclosure (reports.tsx ~390), or behind a small 'Origem técnica' <details>.\n- For API_UNAVAILABLE, show a cause category from the API (tempo esgotado, sem permissão, tabela ausente) and a per-section 'Tentar novamente' outline button that refetches the report.\n- When two or more sections are unavailable, show one summary alert above the grid ('4 de 7 fontes não responderam · Tentar novamente'), using status-red text #A81318 with an XCircle icon and words, and collapse those cards to a single line.\n- Render single-row, single-column sections as a metric (text-2xl font-bold tabular-nums) with a link to the matching consultation list.",
+    "command": "clarify",
+    "screens": "relatorios, relatorios__producao, relatorios__personalizados, relatorios__bpa, relatorios__imunizacao (both viewports)"
+   },
+   {
+    "id": "RF-04",
+    "severity": "P1",
+    "title": "Competência and period use three different controls, with English month names and US dates in a pt-BR product",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 349,
+    "problem": "<Input type=\"month\"> at reports.tsx:349, feedback-urgent-care.tsx:144 and feedback-ceo.tsx:187 renders 'October 2025'; lang=\"pt-BR\" on the input does not localize the native control. The consultation screens use the GlobalFilters Outubro/2025 selects and then add native <Input type=\"date\"> fields (feedback-consultas.tsx:190-191). These render '10/01/2025' directly above 'Fonte PEC local · 01/10/2025 a 31/10/2025', and the period can contradict the competência. Reports apply filters on change, while the consultations need 'Buscar'. On shared UBS machines, users relearn the controls on every screen.",
+    "fix": "Use one competência control everywhere: the GlobalFilters month and year selects (pt-BR month names). Replace the three type=month inputs with it. In feedback-consultas.tsx, derive Data inicial and Data final from the competência and show them as a summary line, 'Período 01/10/2025 a 31/10/2025 · Ajustar', which reveals the date fields. When the dates are shown, add a dd/mm/aaaa hint. Choose one apply model, auto-apply with debounce or 'Buscar', and use it on every screen of the group.",
+    "command": "harden",
+    "screens": "relatorios__* (desktop), upa__atendimentos-classificacao, saude-bucal__ceo, vinculo-acompanhamento__agendamentos, imunizacao__dose-imunizante, feedback__relatorio-atendimentos"
+   },
+   {
+    "id": "RF-05",
+    "severity": "P2",
+    "title": "On phone, filters fill 700-1000px before the first row, and pagination wraps",
+    "file": "apps/frontend/src/local/feedback-consultas.tsx",
+    "line": 186,
+    "problem": "Agendamentos and Dose imunizante stack two filter cards (GlobalFilters, then a form card) with up to 9 controls, all expanded above the results at 390px. Casey sees no data on the first screen. The pagination nav (line 175) wraps, so 'Próxima' drops alone onto a second line.",
+    "fix": "Below md:\n- Collapse the form card into a single 'Filtros (n ativos)' disclosure button, min-h-11, that summarizes the active values. Keep Nome do cidadão visible as the one search field.\n- Merge the GlobalFilters scope chips and the form into one card.\n- In the pagination nav, put Anterior and Próxima on one row (justify-between) and move 'Página X · N resultados' to its own line above them.",
+    "command": "adapt",
+    "screens": "vinculo-acompanhamento__agendamentos-celular, imunizacao__dose-imunizante-celular, vinculo-acompanhamento__condicoes-saude-celular, feedback__relatorio-atendimentos-celular"
+   },
+   {
+    "id": "RF-06",
+    "severity": "P2",
+    "title": "The Feedback hub is a flat wall of 21 tiles that break words with hyphens on phone",
+    "file": "apps/frontend/src/local/feedback.tsx",
+    "line": 57,
+    "problem": "feedbackModules renders 21 equal tiles with no grouping, no descriptions and unexplained acronyms (TRIA, IAF, PSE). Labels are inconsistent: 'BPA E RAAS', 'Oficinas Reuniões Treinamentos', 'Condições Saúde', 'Atendimentos pessoa'. Icons repeat: 6 of 9 Administração tiles share the generic document icon, and Vínculo reuses the heart and person pictograms. feedback-cards.css:7 sets hyphens:auto, which produces 'Acompanha-mento', 'Reu-niões' and 'Estabelecimen-tos' at 390px. The phone page is about 4 screens of 190px squares before UPA and CAPS.",
+    "fix": "Split the module list into 4 labelled sections (Cadastro e vínculo · Produção e relatórios · Programas e vigilância · Gestão e administração) and add a one-line description under each title that expands the acronym. Below sm, use single-column rows instead of 2-column squares: 40px icon box in wash-blue on the left, title and description on the right, min-h-14. Remove hyphens:auto from feedback-cards.css. Fix the labels to sentence case: 'BPA e RAAS', 'Oficinas, reuniões e treinamentos', 'Condições de saúde', 'Atendimentos por pessoa'. Give the document-icon tiles distinct lucide icons (History, RefreshCw, School, Map, Upload).",
+    "command": "layout",
+    "screens": "feedback, feedback__administracao, feedback__vinculo-acompanhamento (both viewports)"
+   },
+   {
+    "id": "RF-07",
+    "severity": "P2",
+    "title": "Page chrome, back links and sidebar location differ from screen to screen",
+    "file": "apps/frontend/src/local/feedback.tsx",
+    "line": 218,
+    "problem": "The page headers do not match:\n- FeedbackPage draws a second sb360-ribbon under the header ribbon, which DESIGN.md does not ask for.\n- Relatórios uses a header band with a 48px icon box and actions.\n- Consultation pages have no icon; Avaliação, UPA and CEO use an unboxed inline icon.\n\nBack links use five wordings: 'Voltar ao módulo' (feedback-consultas.tsx:252), 'Voltar para Feedback', 'Voltar para Vínculo e Acompanhamento' (feedback-evaluations.tsx:34), 'Voltar para UPA' (feedback-urgent-care.tsx:133) and 'Voltar para Saúde Bucal' (feedback-ceo.tsx:172). They are 14px underlined text below a 24px target.\n\nExport is 'Exportar CSV' in the Relatórios header but a smaller outline 'Exportar' inside the CEO card.\n\nThe sidebar highlights the wrong place because of the sidebarHref mapping: Saúde Bucal → '/' (line 93) lights Dashboard on /saude-bucal/ceo, and Imunização and UPA → '/relatorios' (lines 100, 134) light Relatórios.",
+    "fix": "Extract a shared PageHeader component and use it in reports.tsx, feedback.tsx, feedback-consultas.tsx, feedback-ceo.tsx, feedback-urgent-care.tsx and feedback-evaluations.tsx. It has:\n- a back link 'Voltar para {módulo}' with min-h-11 and inline-flex;\n- a 48px bg-accent icon box;\n- h1, note, and an actions slot for Atualizar and Exportar.\nDelete the extra ribbon div at feedback.tsx:218. Point sidebarHref for saude-bucal, upa, imunizacao and caps at '/feedback', or give them their real sidebar owner, so the highlighted item matches the screen.",
+    "command": "layout",
+    "screens": "feedback, feedback__*, saude-bucal__ceo, upa__atendimentos-classificacao, imunizacao__dose-imunizante, vinculo-acompanhamento__avaliacao-atendimento"
+   },
+   {
+    "id": "RF-08",
+    "severity": "P2",
+    "title": "Microárea filter requires typing the English word 'unknown', and its placeholder looks like a filled value",
+    "file": "apps/frontend/src/local/feedback-consultas.tsx",
+    "line": 197,
+    "problem": "<Input pattern=\"[0-9]{2}|unknown\" placeholder=\"Ex. 01\"> is free text. Filtering people without a microárea means typing 'unknown', which nothing on screen explains (line 99 parses the same value). The grey 'Ex. 01' reads as a pre-filled value. Idade mínima and máxima are free numbers with no link between them.",
+    "fix": "Replace the input with a <select> listing the team's microáreas (from the scope directory) plus a 'Sem microárea' option that maps to 'unknown' internally. Drop the placeholder. Give Idade máxima a min equal to Idade mínima, and show an inline error in status-red words when the range is invalid.",
+    "command": "harden",
+    "screens": "vinculo-acompanhamento__condicoes-saude, __cadastro-individual, __agendamentos, imunizacao__dose-imunizante"
+   },
+   {
+    "id": "RF-09",
+    "severity": "P2",
+    "title": "Column help and occupation names are only in title attributes, so touch and keyboard users cannot reach them",
+    "file": "apps/frontend/src/local/feedback-consultas.tsx",
+    "line": 141,
+    "problem": "column.help is set only as title= on the <TableHead> and the sort <Button>. The CBO occupation name exists only as title= in feedback-ceo.tsx:80, and Relatório atendimentos shows the raw code 225142 with Nome '—'. On a phone, and for screen-reader users, the help and the occupation name are effectively absent. Empty cells render '—' with no accessible meaning.",
+    "fix": "Next to headers that have help, render a small Info icon button that opens a Popover (works with touch and keyboard), and pass the help text through aria-describedby. In the CBO column, show the occupation name as the cell text with the code as secondary muted text. Render empty cells as <span aria-label=\"Não informado\">—</span>.",
+    "command": "harden",
+    "screens": "vinculo-acompanhamento__*, feedback__relatorio-atendimentos, saude-bucal__ceo"
+   },
+   {
+    "id": "RF-10",
+    "severity": "P2",
+    "title": "Disabled 'Exportar CSV' gives no reason and is hard to read",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 329,
+    "problem": "The button is disabled when !allowed || !canExport, but nothing says why. Its disabled style is white on pale blue, which is low contrast. On BPA, export is the highest-stakes action (conferência before transmission).",
+    "fix": "When the button is disabled, add a line linked by aria-describedby next to it, for example 'Sem linhas para exportar nesta competência' or 'Selecione unidade e competência'. Keep the button readable: use the outline variant with muted-ink text instead of opacity on primary.",
+    "command": "clarify",
+    "screens": "relatorios__bpa, relatorios__comparativo (both viewports)"
+   },
+   {
+    "id": "RF-11",
+    "severity": "P2",
+    "title": "Visitas card contradicts itself",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 96,
+    "problem": "For competência 10/2025, the card shows 'Último registro observado em 31/10/2025' and then the reason 'A janela de registros observada na cópia do PEC não alcança esta competência'. The lastObserved date is installation-wide while the reason is about the scope, but the card does not say so.",
+    "fix": "Label the date as installation-wide ('Último registro na instalação: 31/10/2025'), or move it into Critérios e fontes. Make the backend reason name the scope that has no data ('Nenhuma visita desta equipe em 10/2025').",
+    "command": "clarify",
+    "screens": "relatorios, relatorios__producao, relatorios__personalizados"
+   },
+   {
+    "id": "RF-12",
+    "severity": "P2",
+    "title": "Saved report models live in one browser on shared UBS computers",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 190,
+    "problem": "'Modelos deste navegador' are kept in browser storage. On UBS machines shared across shifts, one person's models disappear on another machine and mix with colleagues' models on the same one.",
+    "fix": "Until server-side storage tied to the account exists, state this under the heading: 'Ficam neste computador e são visíveis a quem usar este navegador.' Then persist models per user through the local API.",
+    "command": "clarify",
+    "screens": "relatorios__personalizados"
+   },
+   {
+    "id": "RF-13",
+    "severity": "P3",
+    "title": "Plural errors: '1 resultados', '1 registros'",
+    "file": "apps/frontend/src/local/feedback-consultas.tsx",
+    "line": 177,
+    "problem": "Line 177 renders '{n} resultados', line 233 renders '{n} registros', and feedback-urgent-care.tsx:41 renders '{n} registros pertencem a outras classificações'. None of them handle n=1.",
+    "fix": "Add a plural helper (Intl.PluralRules('pt-BR')) and use it in these three strings: '1 resultado', '1 registro pertence…'.",
+    "command": "polish",
+    "screens": "feedback__relatorio-atendimentos, upa__atendimentos-classificacao"
+   },
+   {
+    "id": "RF-14",
+    "severity": "P3",
+    "title": "Status colors are inline hex values instead of tokens",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 28,
+    "problem": "reportStatus (lines 28-32) and the alerts (lines 219, 368-370), plus feedback-ceo.tsx:105-106, use bg-[#44B549]/15, text-[#A81318] and text-[#8A6200] directly. DESIGN.md asks for the index.css tokens. Hex values also will not adapt to the night theme.",
+    "fix": "Define status-success, status-warning and status-danger foreground and wash tokens in index.css, with light and night values, and replace the hex classes with them.",
+    "command": "polish",
+    "screens": "relatorios__*"
+   },
+   {
+    "id": "RF-15",
+    "severity": "P3",
+    "title": "CEO SIGTAP codes use a second font family",
+    "file": "apps/frontend/src/local/feedback-ceo.tsx",
+    "line": 77,
+    "problem": "line.code is rendered with font-mono, which breaks the single-family rule (Open Sans only). On phone, procedure names also wrap to 3-4 lines and category chips wrap to 2 lines.",
+    "fix": "Use Open Sans with tabular-nums and muted-ink for the code, placed on its own line under the procedure name. Add whitespace-nowrap to the category chips.",
+    "command": "typeset",
+    "screens": "saude-bucal__ceo (both viewports)"
+   },
+   {
+    "id": "RF-16",
+    "severity": "P3",
+    "title": "Relatórios tabs wrap to two rows on phone, and the same tab has two page titles",
+    "file": "apps/frontend/src/local/reports.tsx",
+    "line": 320,
+    "problem": "With 7 tabs at 390px, the tab row wraps to two lines. The h1 reads 'Central de Relatórios' on /relatorios and 'Produção da atenção primária' on /relatorios/producao, although both show the same active Produção tab.",
+    "fix": "Below sm, make the tab list a single horizontal-scroll strip (overflow-x-auto, snap) with an edge fade. Use one title rule: either always show the tab's own title, or always show 'Central de Relatórios' with the tab name as the subtitle.",
+    "command": "adapt",
+    "screens": "relatorios-celular, relatorios__producao, relatorios__personalizados-celular"
+   }
+  ]
+ },
+ {
+  "group": "admin",
+  "healthScore": 22,
+  "summary": "I merged assessment A (design review, 22/40) and assessment B (the detector returned [] for all 4 files, plus a visual check of 12 screenshots). I checked line numbers against the source and confirmed the two worst problems in the PNGs. The admin group has two flows built for this product: Aprovar cadastros (identity gate, waiting time, profile proposed from the PEC) and the temporary-password handling. The rest is a generic admin template. Two problems break the screens. (1) At 1440px the Gerenciar usuários table pushes the 'Informar pelo WhatsApp' column and the whole Ações column (Salvar/Excluir) out of view, so a row cannot be saved without a hidden sideways scroll. (2) On phone the audit trail cuts off Recurso and hides CNES and Resultado. Major friction: high-stakes changes (Inativo, admin profile) are saved without confirmation, drafts are lost on navigation, and save feedback appears off-screen at the top of the page. The permission matrix is a 64-checkbox wall named differently from the sidebar, shows no diff and does not stop an admin from removing their own admin access. There are four different page shells, user management appears twice, and cards are nested with shadow. Software jargon (RBAC, raw /local/... paths) leaks into the copy. The Deda corner button covers content on every admin screen. Hard-coded hex values bypass the index.css tokens. Health 22/40 (55%, Acceptable).",
+  "strengths": [
+   "Aprovar cadastros (apps/frontend/src/local/pending-approvals.tsx) fits the real approver. Requests are sorted by waiting time and show 'Aguardando há N dias' (L28-29). PEC lotações sit behind a <details>. The profile is proposed from the PEC profession and limited to profiles the approver may grant (L189). An 'Confirmei a identidade e o e-mail' checkbox, with a gate hint linked by aria-describedby, gates activation. The refusal dialog explains the consequence in plain Portuguese.",
+   "Temporary passwords are handled with shared-screen hygiene in users.tsx: shown masked in their own block, hidden again after 30 s, dismissed after copying, with the 72 h validity hint (L172, L686-689). Changing an e-mail generates a strong password automatically.",
+   "Phones get a recomposed layout, not a squeezed table. Below md, Gerenciar usuários shows one card per account with visible labels and the Salvar button inside the card (users.tsx L746+). Buttons grow to 44px on touch (pointer-coarse:h-11, L534). Permission badges pair icon and word ('Não salvo' with Clock, 'Salvo' with CheckCircle2; feedback-admin.tsx L245-246), as the Status Needs Words Rule asks.",
+   "Destructive actions (delete account, refuse a request, restore default permissions) go through an AlertDialog with Cancelar. The edit dialog keeps typed input and shows its error inside the dialog (users.tsx L926)."
+  ],
+  "findings": [
+   {
+    "id": "ADM-01",
+    "severity": "P0",
+    "title": "Desktop users table hides Salvar/Excluir off-screen; every row is a 6-field inline form",
+    "file": "apps/frontend/src/local/users.tsx",
+    "line": 815,
+    "screens": "administracao__gerenciar-usuarios-desktop; Configurações > Usuários e permissões (modules.tsx L140)",
+    "problem": "The column min-widths add up to more than the roughly 1070px left inside the sidebar layout and the padded outer Card: CPF nowrap, then min-w-[200px], [210px], [125px], [210px] and [190px] (L815-831), plus Ações whitespace-nowrap (L837). In the 1440x900 capture the header is cut to 'Informar pelo WhatsAp', the phone input is clipped and the Ações column (Salvar, Excluir) cannot be seen. It can only be reached by scrolling the table sideways, and no scroll affordance is visible. An admin changes a select, sees no Save and leaves, and the draft is lost. Each row also shows about 8 controls, including an open password input whose placeholder is truncated to 'Temporária, ı' in every row, and a phone number. On a projected screen that exposes more than the task needs.",
+    "fix": "Make the desktop row a read-only summary. One cell holds Nome + e-mail, with CPF masked and the origem/CNES badge folded underneath, which removes the CPF column. Then Perfil de acesso as text, a Situação chip (lucide icon + word, token colours) and Ações (Editar, Excluir). Move profile, status, temporary password and WhatsApp into the existing edit Dialog (or a right-hand Sheet) with one 'Salvar alterações' button. If inline editing must stay for now: make the Ações cell sticky (`sticky right-0 bg-card shadow-[-1px_0_0_var(--border)]`), drop the outer Card padding, and show the password input only after a 'Redefinir senha' button is clicked.",
+    "command": "layout"
+   },
+   {
+    "id": "ADM-02",
+    "severity": "P0",
+    "title": "On phone, the audit trail hides CNES and Resultado and cuts off Recurso",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 69,
+    "screens": "administracao__ultimas-visualizacoes-celular",
+    "problem": "ReadAudit renders a 5-column Table (L69-74) with no layout for phones. At 390px, Recurso values are cut ('/local/feedback/ate', '/local/workspaces/'), CNES and Resultado are not visible at all, and no scroll affordance shows. The date and the user wrap to two lines, so each row is about 57px tall and the page runs past 2400px. A manager checking in the field cannot see the only column that answers the question (allowed or denied). This breaks the 'same content on phone and desktop' rule in DESIGN.md.",
+    "fix": "Below md, render each entry as a stacked list item (`md:hidden`): first line hora · pessoa, second line the screen label, third line CNES plus a Resultado chip. Keep the Table for md and up. If the table must stay on phone, wrap it in `overflow-x-auto` with a visible edge fade, and put Resultado right after Data e hora so it is never off-screen.",
+    "command": "adapt"
+   },
+   {
+    "id": "ADM-03",
+    "severity": "P1",
+    "title": "High-stakes user changes save without confirmation, drafts are lost silently, and feedback appears off-screen",
+    "file": "apps/frontend/src/local/users.tsx",
+    "line": 225,
+    "screens": "administracao__gerenciar-usuarios-desktop and -celular",
+    "problem": "saveRow (L225-260) sends status and a changed rbacProfileId through the same plain Salvar as a WhatsApp toggle. Setting Status to Inativo or Perfil to an admin profile has no confirmation. Edited rows show no unsaved marker (permissions have one), and drafts are discarded on navigation with no warning. Success (role=status) and error (role=alert) messages render once at the top of the section, after the KPIs (L674-676). After saving row 5 on desktop, or a card far down on phone (about 450px per card), the admin never sees the result, and a screen reader announces it with no spatial link to the row.",
+    "fix": "Show a 'Não salvo' chip with the Clock icon, the same pattern as feedback-admin.tsx L245, in the row or card whenever drafts[user.id] differs from the server. Block navigation while drafts exist (react-router useBlocker + beforeunload). Before saving a status change to Inativo or a profile change to an admin-level profile, open an AlertDialog ('Inativar Dentista sintético? A pessoa perde o acesso na hora.'). Render the notice and error inside the row or card next to Salvar (role=status/alert, with the destructive-text and status-ok-text tokens). Keep the top banner only for account creation.",
+    "command": "harden"
+   },
+   {
+    "id": "ADM-04",
+    "severity": "P1",
+    "title": "Permission matrix: 64 checkboxes, internal names, no diff, no lockout guard",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 149,
+    "screens": "administracao__gerenciar-permissoes-desktop and -celular",
+    "problem": "Each profile shows 64 toggles in 13 categories ('Página inicial' alone has 21). Labels come from @shared/rbac internal module names ('TRIA, IAF, Envio APP ACS PEC', 'Oficinas Reuniões Treinamentos', 'BPA E RAAS', 'Condições Saúde') that do not match the sidebar. 'Desmarcar tudo (rascunho)' (L258) clears the whole profile in one click. saveProfile (L149-163) applies changes 'imediatamente às sessões' with no summary of what changes or how many accounts are affected. The Administrador profile can untick its own 'Gerenciar permissões' or 'Gerenciar usuários', which risks locking admins out. On phone the Administrador profile alone is longer than 2400px, and Salvar sits only in the top toolbar.",
+    "fix": "Label and order permissions by the same screens and names as the sidebar in pages/Layout.tsx, and normalise capitalisation in @shared/rbac ('BPA e RAAS', 'Condições de saúde'). Collapse each category in a <details> with an 'x/y' count and a tri-state category checkbox. Before the PUT, open an AlertDialog with the diff ('Enfermeiro(a): +Imunização, −BPA e RAAS · afeta 12 contas ativas'). Keep admin:users and admin:permissions always on for the Administrador profile: disabled, with a Lock icon and the reason shown. Rename the button to 'Desmarcar tudo'. On phone, add a sticky bottom bar ('Não salvo · Salvar permissões') while the profile is dirty.",
+    "command": "harden"
+   },
+   {
+    "id": "ADM-05",
+    "severity": "P1",
+    "title": "Deda corner button covers admin content on every screen",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "screens": "gerenciar-usuarios (row 4 'Não' radio, filter card on phone), gerenciar-permissoes (checkbox column), ultimas-visualizacoes (Resultado/Recurso cells), feedback__administracao-celular ('Profissionais e Lotações' tile label)",
+    "problem": "The floating Deda button is fixed at the bottom right of the viewport, and the admin pages have no bottom padding or safe area that keeps content clear of it. In both captures it sits on top of interactive content: radios, checkboxes, tile labels and table cells. On a phone it covers the right end of rows the user needs to tap.",
+    "fix": "Reserve space for the button in the shared admin shell: `pb-24` on the page container, and at least 56px right padding for the last column on phone (e.g. `pr-14 md:pr-0` on table and list wrappers). Or move the button into the header on admin routes. DESIGN.md says the Deda dock pushes the page instead of covering it, and the corner button should follow the same rule.",
+    "command": "adapt"
+   },
+   {
+    "id": "ADM-06",
+    "severity": "P1",
+    "title": "Audit trail cannot answer its question: raw API paths, Resultado without signal, no time or result filter",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 73,
+    "screens": "administracao__ultimas-visualizacoes-desktop and -celular",
+    "problem": "The Recurso column prints row.resource as is ('/local/womens-health', '/local/workspaces/follow-up', '/local/auth/password'). These are English software paths the users cannot map to screens, against the PRODUCT.md voice rule. Resultado is plain text (L73), so 'Negado' looks the same as 'Permitido', which breaks the Status Needs Words Rule. The filter dropdown lists the same raw paths (L60-61). There is no period or result filter and no export, the list stops silently at 120 rows (L67), and many consecutive rows are identical. The title 'Últimas visualizações' understates a trail that also records operations.",
+    "fix": "Map each resource to its screen label in a shared dictionary (reuse the sidebar names) and show the raw path only in a title tooltip. Render Resultado as a chip: ShieldCheck + 'Permitido' muted; ShieldX + 'Negado' in destructive-text on a tinted pill. Add Período (Hoje / 7 dias / 30 dias) and Resultado (Todos / Só negados) selects, CSV export and a footer 'Mostrando os 120 mais recentes'. Collapse identical consecutive rows with a ×N count. Rename the screen to 'Trilha de acesso'.",
+    "command": "clarify"
+   },
+   {
+    "id": "ADM-07",
+    "severity": "P2",
+    "title": "Admin area is fragmented: four page shells, duplicate user management, hub under Feedback, nested shadowed cards",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 383,
+    "screens": "feedback__administracao, administracao__*, configuracoes (desktop and phone)",
+    "problem": "FeedbackAdminPage draws a second four-colour ribbon (L385) about 60-90px under the header ribbon, then a back link, an h1, and `Card ... bg-white shadow-sm` (L391). That card wraps the KPI cards, the filter card and the table card, which nests cards with shadow at rest (against Flat-By-Default and 'Don't aninhar cartões'). PendingApprovalsPage uses a different centred max-w-5xl shell (pending-approvals.tsx L272) with no ribbon or back link. PecSettingsPage uses ModuleFrame with an icon tile and its own ribbon (modules.tsx L111) and embeds a second full LocalUsers (modules.tsx L140). The hub is a Feedback module (local/feedback.tsx L58-67) with a 'Voltar para Feedback' loop. Aprovar cadastros is missing from the hub and is reachable only from the avatar menu (pages/Layout.tsx L445).",
+    "fix": "Create one AdminFrame component: h1 + one-line subtitle + 'Voltar para Administração' pointing to /administracao, with no in-page ribbon (the header already carries it) and no outer Card (sections sit flat on the page with 1px-border blocks). Use it for every admin route, including Aprovar cadastros. Move the hub to /administracao and add an 'Aprovar cadastros' tile with the pending-count badge. In Configurações, replace the embedded <LocalUsers /> with a link card to Gerenciar usuários.",
+    "command": "layout"
+   },
+   {
+    "id": "ADM-08",
+    "severity": "P2",
+    "title": "Software jargon and wrong product name in admin copy",
+    "file": "apps/frontend/src/local/users.tsx",
+    "line": 572,
+    "screens": "gerenciar-usuarios, gerenciar-permissoes, aprovar-cadastros, configuracoes",
+    "problem": "PRODUCT.md forbids software jargon, yet the copy shows 'Perfil RBAC' (users.tsx L369 aria-label, L602, L768), 'Gerenciar permissões (RBAC)' (L575), 'cadastrado com perfil RBAC aplicado' (L216), 'Permissões RBAC atualizadas' (feedback-admin.tsx L163), 'Desmarcar tudo (rascunho)' and 'Perfil de acesso (RBAC)' (pending-approvals.tsx L179). The table header says 'Função' (L797) while the phone label says 'Perfil RBAC'. The description is repeated: the subtitle 'Edita as informações de um usuário' plus the paragraph at L572. Configurações calls the product 'SUS Analytics' (modules.tsx L119) and shows the competência in ISO form '2025-10' (L123), while the header says 31/10/2025.",
+    "fix": "Use 'Perfil de acesso' everywhere (labels, aria-labels, notices, table header). Change the button to 'Gerenciar permissões'. Keep one description line, e.g. 'Contas, perfis de acesso e situação dos profissionais', and delete the paragraph at L572. Replace 'SUS Analytics' with 'Saúde Brasil 360'. Format the competência as 'out/2025' with the same formatter the header uses.",
+    "command": "clarify"
+   },
+   {
+    "id": "ADM-09",
+    "severity": "P2",
+    "title": "Status colour used as decoration; status shown without icon or word",
+    "file": "apps/frontend/src/local/users.tsx",
+    "line": 561,
+    "screens": "gerenciar-usuarios (KPIs), aprovar-cadastros, configuracoes",
+    "problem": "The KPI counters always paint Pendentes amber and Inativos red (L561-562), so a calm 'Inativos 0' and 'Pendentes 0' signal a problem on a projected screen. pending-approvals.tsx L130 wraps the request cards in `border-2 border-[#FDCE07] bg-[#FDCE07]/10`, which nests cards and uses status yellow as a frame. Configurações shows 'Conexão PEC: Disponível' as a plain word (modules.tsx L122), so 'Indisponível' would look the same.",
+    "fix": "Use neutral ink and the muted dot when a counter value is 0, and the status colour only when it is above 0. Replace the yellow frame with a plain section heading plus a count chip (Clock + 'N aguardando'), with flat article cards below. Render Conexão PEC as a chip: CheckCircle2 + 'Disponível' in status-ok, XCircle + 'Indisponível' in destructive.",
+    "command": "colorize"
+   },
+   {
+    "id": "ADM-10",
+    "severity": "P2",
+    "title": "Admin hub tiles: no descriptions, repeated generic icon, poor hyphenation on phone",
+    "file": "apps/frontend/src/local/feedback.tsx",
+    "line": 58,
+    "screens": "feedback__administracao-desktop and -celular",
+    "problem": "Six of the nine shortcuts in the administracao module (L59-66) have no cardIcon, so they fall back to the same generic document icon. The other three use multi-glyph duotone SVGs that do not match the lucide line icons of the sidebar. No tile has a description. On phone the 2-column grid hyphenates 'Estabelecimen- / tos, Equipes e / Serviços', leaves 'Importar dados' alone on the last row, and needs about 1,250px of scroll.",
+    "fix": "Give each shortcut a distinct lucide icon (ScrollText, UserCog, ShieldCheck, RefreshCw, Building2, IdCard, School, Map, Upload) and a one-line description. Add the Aprovar cadastros tile with a pending badge. On phone, use a 1-column list of compact rows (icon, label, description, chevron) with `hyphens-none` instead of tall tiles.",
+    "command": "distill"
+   },
+   {
+    "id": "ADM-11",
+    "severity": "P2",
+    "title": "Hard-coded hex colours bypass the index.css tokens and the night theme",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 226,
+    "screens": "gerenciar-permissoes, aprovar-cadastros, gerenciar-usuarios",
+    "problem": "DESIGN.md says to use index.css tokens instead of hex values in components. Hex values appear in feedback-admin.tsx L226 (#44B549, #1F6E24), L239 (bg-[#F7F9FC] text-[#231F20]), L242 (#183EFF), L245-246, L286 (#EEF2FF) and L294 (accent-[#183EFF]), plus bg-white, border-slate-200 and text-slate-500 (L248, L391). Others appear in pending-approvals.tsx L130 and L160 and users.tsx L676. These surfaces will not adapt to the night theme. The text-xs slate-500 profile description on #F7F9FC (L248) is borderline for 4.5:1 contrast.",
+    "fix": "Replace them with tokens: bg-muted / text-foreground, text-primary / bg-primary/10, accent-[var(--primary)], bg-card / border-border, text-muted-foreground (muted-ink #475569), text-status-ok-text, and bg-[var(--sb360-surface-green|yellow)]. Then check the description contrast in both themes.",
+    "command": "polish"
+   },
+   {
+    "id": "ADM-12",
+    "severity": "P2",
+    "title": "Shared Pending helper renders unstyled error and empty states with no next step",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 44,
+    "screens": "ultimas-visualizacoes, gerenciar-permissoes, ultima-sincronizacao; aprovar-cadastros empty state",
+    "problem": "Pending returns `<p role=\"alert\">{error.message}</p>` and `<p role=\"status\">Nenhum registro disponível no recorte.</p>` with no styling, icon or guidance (L44-45). The Aprovar cadastros empty state (pending-approvals.tsx L123) is text only, with no icon and no next step (how a colleague requests access, or a link to share).",
+    "fix": "Style the error like the other alerts (destructive tokens, AlertCircle icon) and add 'Tentar novamente' (query.refetch). Make the empty state an icon + sentence + action ('Limpar filtros'). For Aprovar cadastros: Inbox icon, 'Nenhum cadastro aguardando no seu escopo', and a line explaining that colleagues request access from the login screen with their CPF, plus a copy-link button.",
+    "command": "harden"
+   },
+   {
+    "id": "ADM-13",
+    "severity": "P2",
+    "title": "Small controls and text below DESIGN.md and touch-target sizes in admin toolbars",
+    "file": "apps/frontend/src/local/feedback-admin.tsx",
+    "line": 252,
+    "screens": "gerenciar-permissoes, gerenciar-usuarios, configuracoes (desktop and phone)",
+    "problem": "The permission toolbar buttons are size='sm', about 30px tall with roughly 11px text (L252-270). Sim/Não radios are about 13px circles. The pencil and trash controls show 14px glyphs. Secondary text in the accordion headers and the '64 / 64 permissões' chips is about 10-11px. On phone these buttons are not enlarged the way users.tsx does it with pointer-coarse:h-11. The users password field also uses font-mono (users.tsx L433), which differs from Open Sans everywhere else.",
+    "fix": "Add `pointer-coarse:h-11` to the toolbar, Verificar conexão and Consultar equipes buttons. Wrap each radio in a label with `min-h-11 px-2` so the whole label is the target. Raise secondary text to text-xs (12px) minimum. Use Open Sans with tabular-nums for CPF and the password field, keeping tracking-wide only on the revealed temporary password.",
+    "command": "adapt"
+   },
+   {
+    "id": "ADM-14",
+    "severity": "P3",
+    "title": "Configurações: dead-end 'Alertas e integrações' tab and tabs wrapping on phone",
+    "file": "apps/frontend/src/local/modules.tsx",
+    "line": 116,
+    "screens": "configuracoes-desktop and -celular",
+    "problem": "The 'Alertas e integrações' tab holds one sentence saying it is not configured, a dead end presented as a feature. On phone the three tabs wrap onto two centred lines. 'Última competência sugerida' wraps to three lines, which makes the 2x2 stat tiles uneven (about 125px vs 85px).",
+    "fix": "Remove the tab until the feature exists, or label it 'Em breve' as disabled. On phone, make TabsList `w-full overflow-x-auto justify-start` (one scrollable row), and shorten the stat label to 'Competência sugerida'.",
+    "command": "distill"
+   },
+   {
+    "id": "ADM-15",
+    "severity": "P3",
+    "title": "Small copy and visual inconsistencies",
+    "file": "apps/frontend/src/local/users.tsx",
+    "line": 428,
+    "screens": "gerenciar-usuarios, gerenciar-permissoes (desktop and phone)",
+    "problem": "The password placeholder 'Temporária, mín. 12' (L428) is truncated in the table and the cards. The search placeholder is truncated on phone ('Buscar por nome, e-mail, CPF ou'). On phone the two permission tabs stack into a grey block that reads like a disabled card. The 'Gerenciar usuários' outline button competes with the tabs. In full-page desktop captures the white sidebar ends at about 900px while the content continues (verify whether this is a capture artefact).",
+    "fix": "Use the placeholder 'Nova senha' with helper text 'mínimo de 12 caracteres'. Shorten the search placeholder to 'Nome, e-mail, CPF ou CNES'. Shorten the tab labels to 'Por perfil' and 'Perfis do PEC'. Move the 'Gerenciar usuários' link into the AdminFrame subtitle line. Check the sidebar with `min-h-screen`/sticky full height.",
+    "command": "polish"
+   }
+  ]
+ },
+ {
+  "group": "deda",
+  "healthScore": 25,
+  "summary": "I merged both assessments for the Deda assistant: corner button, dock, Correções and Suporte. Health score is 25/40 (Acceptable), the sum of A's heuristic scores (visibility 3, real world 2, control 3, consistency 2, error prevention 3, recognition 2, flexibility 3, aesthetics 2, recovery 2, help 3).\n\nThe worst problem is on phones, and both A and B found it independently. I confirmed it in the screenshots. The floating 48px corner button sits in the thumb corner over working controls ('Limpar filtros' on acs/timeline), table columns and select chevrons. Nothing reserves space for it, it ignores the safe area, and on touch it never shows its label. On screens whose page overflows horizontally (indicadores-aps/esf-eap, emulti, indicadores-esb, vinculos), it moves partly or fully outside the 390px view. For field users this is the entry point to the product's help, so I rated it P0.\n\nNext, in order:\n- A failed send erases the typed question and can show the browser's English 'Failed to fetch'. This is a real risk on unstable field networks.\n- Too much chrome stacks above the conversation. One row mixes three kinds of control: prompt shortcuts, mode toggles and drawer toggles. Two always-visible voice buttons do nothing except raise alerts.\n- The wording reads like a developer console ('DEDA IA', 'VENDO: TÍTULO', 'LIMPAR', 'custo zero'). The LIMPAR button's aria-label says the opposite of what it does.\n- The Correções tool invites changes that break the mandatory identity (full color wheel, serif and monospace fonts, any px value).\n- Smaller hardening gaps: a /context failure is swallowed, there is no keyboard route to Deda, the corner button's z-index sits above modal overlays, and the two-tap remove has a silent 4s timeout.\n- Token debt in deda.css: the 12 detector advisories, the --bn-* alias layer, and the ring and stripe inconsistencies.\n\nEvidence limits: every screenshot shows the dock closed. Findings about the dock, modes and style bar come from the code. I verified their line numbers in deda.tsx, deda-api.ts, deda.css, deda-editor.tsx and pages/Layout.tsx.",
+  "strengths": [
+   "The dock pushes the page instead of covering data (--deda-dock-w, deda.tsx:324). The width handle is keyboard-resizable (role=separator; arrow keys, Home and End) and remembers its width. Esc only acts while focus is inside the dock. Focus returns to the corner button on close. The closed dock is inert and aria-hidden. Coarse pointers get 44px targets and 16px fields. Reduced motion is respected (deda.tsx:308-355, deda.css:169-175).",
+   "Privacy and honesty are built into the UI. Reply links render only if internal and openable by the profile (safeInternalLink, deda.tsx:80-83). Each reply names its source ('dados do PEC' vs 'orientação do aplicativo'). A not-ready model shows an explicit 'modo de orientação' notice. Correções and Suporte are preview-only and end with a protocol number and status. Discarding marked components uses an inline alertdialog with focus moved to 'Continuar editando' (deda.tsx:554-563).",
+   "The official identity is applied with care: the SB360 ribbon on top of the dock, the Deda symbol in a white emblem with the four-color ring, the Azul Profundo edit bar for Correções, and quick actions written by the server in SUS vocabulary per screen. On phones a mode becomes a bottom sheet that collapses to a single 'Escolha um componente na tela · Cancelar' bar, so the page stays tappable (deda.tsx:303-305, 503-506)."
+  ],
+  "findings": [
+   {
+    "id": "DEDA-01",
+    "severity": "P0",
+    "title": "On phones the corner button covers working controls, disappears on overflowing screens, and has no label",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 93,
+    "screens": "390x844 phone. It covers controls on acs__timeline ('Limpar filtros' cut to 'Limpar filtr'), vinculo-acompanhamento__condicoes-saude (5th column), indicadores-aps__resultado-municipal ('Denominador' header), relatorios__producao, desempenho-por-microarea and gerenciar-usuarios (select chevrons), acs (CPF/CNS input), and feedback__administracao (tile title). It is partly or fully outside the 390px capture on indicadores-aps__esf-eap, emulti, indicadores-esb and vinculos. It is also missing on cidadaos-visitados, familias-visitadas and vinculo-acompanhamento__acompanhamento (cause unproven). Desktop: it reaches past the 32px right gutter (x 1372-1420), over card borders and the chevrons of nominal lists.",
+    "problem": ".deda-corner is position:fixed with right:20px, bottom:20px and opacity .95 (deda.css:93). It sits in the bottom-right thumb corner, exactly where right-aligned values, chevrons and filter-reset buttons are. <main> reserves no bottom space for it (pages/Layout.tsx:534), so the last row or control of a page can stay permanently covered. bottom:20px ignores the home-indicator safe area. The label 'Perguntar à Deda IA' only expands on :hover or :focus-visible (deda.css:96-97). An ACS on a phone sees an unexplained black glyph over their data, and on pages that overflow the entry point is pushed off-screen. Assessments A and B both report this independently, and I confirmed it in acs__timeline-celular.png and indicadores-aps__esf-eap-celular.png.",
+    "fix": "Below lg, drop the floating disc and render the trigger in the mobile header (pages/Layout.tsx:527-529) as a labeled ghost Button: Deda symbol plus the word 'Deda', left of <PecFreshnessBadge compact />, min 44px, using the same open handler (lift the open state into a small context or expose a 'deda:open' event). On lg and up, keep the disc but: make it fully opaque; replace #fff/#231F20 with var(--card)/var(--foreground); set bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px)); add lg:pb-24 to <main> so the last row is never under it. If the disc must stay on phones, add pb-[calc(80px+env(safe-area-inset-bottom))] to <main> and, under @media(pointer:coarse), always show a short label: .deda-corner-label{max-width:none;margin-left:8px} with the text 'Deda'.",
+    "command": "/impeccable adapt"
+   },
+   {
+    "id": "DEDA-02",
+    "severity": "P1",
+    "title": "Pages that overflow horizontally push the fixed Deda button outside the phone viewport",
+    "file": "apps/frontend/src/local/feedback-indicadores.tsx",
+    "screens": "indicadores-aps__esf-eap-celular, indicadores-aps__emulti-celular, indicadores-aps__indicadores-esb-celular (FeedbackModalityPage, App.tsx:69-71), vinculos-celular (PecTerritorialPage, App.tsx:94), and indicadores-aps__resultado-municipal-celular (about 397px wide)",
+    "problem": "Indicator cards and gauges are wider than 390px: C1-C7 gauge arcs, M1/M2 and B1/B4 titles, and CVAT gauges are clipped at the right edge. The layout viewport grows to about 441px, and a right-anchored fixed control lands off-screen. On esf-eap only a sliver of the ring shows over C3; on emulti, esb and vinculos the button is missing entirely. The overflow belongs to the pages, but its effect in this group is that Deda cannot be reached on those screens.",
+    "fix": "In the indicator card layout, give the grid and flex children min-w-0. Let the gauge column shrink, or stack it under the text below sm (flex-col sm:flex-row). Wrap long titles with break-words instead of a fixed width. Keep any wide table inside its own overflow-x-auto card. As a guard, add overflow-x:clip to the layout wrapper that contains <main> so a single wide child cannot widen the viewport. Moving the phone trigger into the header (DEDA-01) also removes Deda's dependence on page width. Coordinate with the group that owns the indicator pages.",
+    "command": "/impeccable layout"
+   },
+   {
+    "id": "DEDA-03",
+    "severity": "P1",
+    "title": "A failed send erases the typed question and can show a raw English network error",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "line": 426,
+    "screens": "Open dock, Conversa tab, phone and desktop; worst on unstable field networks",
+    "problem": "Composer.send() clears the input before calling onSend (deda.tsx:101). In the parent send(), the catch removes the local bubble (deda.tsx:426), so the question is gone. dedaRequest (deda-api.ts:20-22) does not wrap fetch(), so a network failure throws a TypeError whose English message ('Failed to fetch' / 'NetworkError when attempting to fetch resource') is shown verbatim (deda.tsx:428). The fallback 'Não foi possível concluir esta ação.' (deda-api.ts:25) names neither the cause nor a next step. This breaks PRODUCT.md's field-phone and unstable-network context and its rule of no software jargon.",
+    "fix": "In deda-api.ts, wrap fetch in try/catch: rethrow AbortError unchanged, and map other failures to new Error('Sem conexão com o servidor do painel. Verifique a rede e tente de novo.'). Change the fallback to 'Não foi possível concluir. Tente de novo ou envie um relato em Suporte.' In deda.tsx send(), on failure keep the bubble as {…bubble, failed:true} instead of filtering it out. Render it with a muted 'Não enviada' tag (destructive-text token), plus 'Tentar de novo' (calls send(turn.content) after removing the failed turn) and 'Editar' (puts the text back into the composer through a ref or setter) buttons in .deda-btn style.",
+    "command": "/impeccable harden"
+   },
+   {
+    "id": "DEDA-04",
+    "severity": "P1",
+    "title": "Too much chrome above the conversation, and one row mixes prompts, mode switches and drawer toggles",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "line": 523,
+    "screens": "Open dock: full screen on phone (keyboard open leaves about 300px), 320-640px on desktop; admin (reviewer) is the worst case",
+    "problem": "Before any reply, the dock stacks: ribbon, header, tabs, the context paragraph (522), a band label plus up to 7 buttons (526-532), a 4-line 'modo de orientação' notice (537), optional drawers (535-536), then a composer with five controls. In the band, .deda-qa prompt shortcuts send a message. Correções and Suporte (.deda-pill) switch the whole dock into a page-capturing mode, and Fila de suporte and Meus relatos open drawers. Only a 10px radius vs a pill shape tells them apart. Mic and AudioLines (122-123) are always visible but only fire a role=alert 'não está disponível' error, which is a broken promise and screen-reader noise. Reply links, the product's strongest moment, get the least room.",
+    "fix": "(1) Render ctx.quickActions inside the empty state of .deda-turns (replacing the 'Nada ainda' line at 539) as .deda-qa suggestions, with no permanent band. Once turns exist, collapse them to a single 'Sugestões' disclosure button. (2) Move Suporte, Meus relatos, Fila de suporte and Correções into a fourth tab 'Suporte' in TABS (or a single 'Suporte' menu button), so prompts and modes no longer share a row. (3) Fold .deda-context into the screen line as a <details> disclosure. (4) Shorten .deda-limit to one sentence ('Modo orientação: responde pelo menu e pelas telas do aplicativo.') with a 'Saiba mais' disclosure. (5) Do not render the Mic and AudioLines buttons while voice is unavailable.",
+    "command": "/impeccable distill"
+   },
+   {
+    "id": "DEDA-05",
+    "severity": "P2",
+    "title": "The header, controls and reply metadata read like a developer console, and the LIMPAR label contradicts what it does",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "line": 511,
+    "screens": "Open dock header, thinking state, reply metadata (also read by the whole room when projected)",
+    "problem": "'DEDA IA' in uppercase with .04em tracking at 1rem, which is off the type ramp (deda.css:27; flagged by the detector), next to a 'Deda Saúde 1.0' chip names the assistant twice and differently. PRODUCT.md says it is displayed as 'Deda Saúde 1.0'. 'VENDO: {title.toUpperCase()}' (512) uppercases screen titles and truncates them on phones. The 'LIMPAR' button (514) has aria-label 'Limpar o histórico', but it actually opens a new conversation and keeps the old one (clearTurns, 373-374), and saved conversations can never be reopened. Reply meta (547-548) shows 'tela: …', 'modelo local', seconds and 'custo zero'. Controls are lowercase: 'parar' (550), and the empty state 'pergunte…' (539) starts in lowercase.",
+    "fix": "Header: emblem plus <strong>Deda</strong> in title weight with a muted 'Saúde 1.0', drop the chip and the letter-spacing, and use the 18px title step. Screen line in sentence case: 'Nesta tela: {title}'. Rename LIMPAR to an icon plus 'Nova conversa', with aria-label 'Abrir uma conversa nova; a anterior fica gravada'. Add a 'Conversas anteriores' list fed by the existing /conversations endpoint. Thinking state: 'Deda está consultando…' with a 'Parar' button. Reply meta: keep only the source ('Fonte: dados do PEC' / 'Orientação do aplicativo'); drop seconds, 'modelo local' and 'custo zero'. Use sentence case in every label, including the band labels at 488.",
+    "command": "/impeccable clarify"
+   },
+   {
+    "id": "DEDA-06",
+    "severity": "P2",
+    "title": "The Correções style bar invites off-brand requests: full color wheel, serif and monospace fonts, any px value",
+    "file": "apps/frontend/src/local/deda-editor.tsx",
+    "line": 228,
+    "screens": "Correções mode (admin): floating style bar and its popovers, desktop and phone",
+    "problem": "PRODUCT.md (confirmed 27/11/2026) makes the identity mandatory, and DESIGN.md forbids swapping the font or the institutional blue and asks for tokens instead of hex. Yet ColorPicker (228, 249) offers a full hue plane, a rainbow slider and RGB (deda.css:154-155; the detector flagged #ff0/#0f0/#0ff/#00f/#f0f). The font select (243) offers serif and monospace. Size accepts 8-120px (244), weight 300-900 (245), and radius, padding, margin, gap and line-height 0-200px (237, 254, 259). Line-height also appears twice, in Entrelinha and in Espaçamento (259). The review queue fills with changes that can only be rejected.",
+    "fix": "Replace ColorPicker with a swatch grid of the index.css tokens (institutional-blue, ink, muted-ink, surface, page, wash-blue, and the status colors with their text variants), labeled by token name. Remove the font-family select. Limit weight to 400/600/700, font size to the type scale (12/14/18/24/30, labeled Rótulo/Corpo/Título…), spacing to the 4/8/12/16/24 scale and radius to 8/10/12/pill, all as segmented buttons instead of number inputs. Remove line-height from the spacing list.",
+    "command": "/impeccable colorize"
+   },
+   {
+    "id": "DEDA-07",
+    "severity": "P2",
+    "title": "Silent failures: a /context error leaves 'VENDO: …' forever, and one error string is shared across tabs",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "line": 329,
+    "screens": "Open dock header and tabs",
+    "problem": "request('/context') ends in .catch(() => undefined) (329), so a failed request leaves title '…' (487), no quick actions and no context, with no message. A single `error` state serves every tab: a Tarefas error still shows at the bottom of the Conversa turns (555) after switching back, and other tabs show it under the panel (573), far from its source.",
+    "fix": "Track the context state as loading, ready or failed. On failure, show 'Nesta tela: não foi possível identificar a tela' with a 'Tentar de novo' .deda-btn that re-runs the request, and keep a generic placeholder ('Pergunte sobre esta tela…'). Clear the error on tab change (setError('') inside setTab), or key errors by tab ({chat, tarefas, notas}).",
+    "command": "/impeccable harden"
+   },
+   {
+    "id": "DEDA-08",
+    "severity": "P2",
+    "title": "No keyboard route to Deda, and the two-tap remove has a silent 4-second timeout",
+    "file": "apps/frontend/src/pages/Layout.tsx",
+    "line": 542,
+    "screens": "Keyboard and screen-reader users on shared desktops",
+    "problem": "<Deda> renders after <main> (Layout.tsx:542), and the only skip link targets #conteudo (Layout.tsx:259-262). To reach the corner button, a keyboard user must tab through every filter, card and table row. ConfirmButton (deda.tsx:66-77) changes only the aria-label to 'Confirmar remoção', with no live announcement, and silently reverts after 4s, a time limit with no way to extend it.",
+    "fix": "Add a second skip link, 'Abrir a Deda', next to 'Pular para o conteúdo' that calls the open handler, plus a documented shortcut (for example Alt+D) that toggles the dock, ignored while focus is in a text field. In ConfirmButton, announce the armed state through the existing sr-only status region ('Toque de novo para confirmar a remoção'). Remove the timeout, or reset only on blur or Esc.",
+    "command": "/impeccable harden"
+   },
+   {
+    "id": "DEDA-09",
+    "severity": "P2",
+    "title": "The corner button's z-index (60) sits above the mobile drawer backdrop and Radix overlays (40/50)",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 93,
+    "screens": "Code only, not rendered: phone with the menu drawer open, or any Radix dialog or sheet open",
+    "problem": ".deda-corner has z-index:60 and the dock 70 (deda.css:9). Layout.tsx puts the drawer backdrop at z-40 and the sidebar and Radix overlays at z-50. The button goes inert while the drawer is open, but it is drawn above dimmed backdrops and modal overlays, where it looks clickable and breaks the modal's visual focus.",
+    "fix": "Set .deda-corner to z-index:30 (below the backdrop at 40), or hide it while a modal is open (.deda-corner{visibility:hidden} when body has [data-scroll-locked] or the drawer is open). Keep the dock's z-index only while it is open.",
+    "command": "/impeccable harden"
+   },
+   {
+    "id": "DEDA-10",
+    "severity": "P2",
+    "title": "Notas polls every 10 seconds while open, which costs data on prepaid field phones",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "line": 253,
+    "screens": "Notas tab on phone",
+    "problem": "DedaNotes runs setInterval(load, 10_000) for as long as the tab is mounted (skipped only when document.hidden). Notes are written by the same user, so constant polling mostly re-downloads the same list on an entry-level phone with an unstable prepaid connection (PRODUCT Users).",
+    "fix": "Load on mount and after each save or delete (the existing onChanged paths). Refresh on 'visibilitychange' or 'focus' instead of a timer, or back off to 60s and stop polling while navigator.onLine is false.",
+    "command": "/impeccable optimize"
+   },
+   {
+    "id": "DEDA-11",
+    "severity": "P3",
+    "title": "Token debt in deda.css: hard-coded hex values, a ported --bn-* alias layer, off-scale radii and sizes",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 6,
+    "screens": "All Deda surfaces; most visible in dark mode, where the corner disc stays pure white",
+    "problem": "The detector found 12 advisories, all in deda.css. Colors: #fff/#231F20 on .deda-corner and .deda-corner-label (93, 96), #fff on .deda-emblem-core (99), #1433D6 on .deda-note-save:hover (132), hex values in the .dark override (5), and the color-plane gradients (154-155). Radii: 6px (118) and 4px (153), off the 8/10/12/pill scale. Font sizes: 1rem at 27 is off the ramp. The 16px at 170 is the intentional iOS anti-zoom rule and is fine. The whole file runs on a --bn-* alias layer (6) carried over from another product. In dark mode the white disc is the brightest object on the night page.",
+    "fix": "Replace the --bn-* aliases with the index.css tokens directly (var(--card), var(--muted), var(--border), var(--foreground), var(--muted-foreground), var(--primary)). Corner and emblem core: var(--card)/var(--foreground). In dark mode, keep a light emblem core only if DESIGN.md requires the white emblem background, but make the disc var(--card). Move #1433D6 and #8095FF into named tokens in index.css (primary-hover, primary-ink-dark). Snap the radii to 8px and the header size to the 18px title step.",
+    "command": "/impeccable polish"
+   },
+   {
+    "id": "DEDA-12",
+    "severity": "P3",
+    "title": "Brand mark and edit-state details are inconsistent: a linear ring on the corner vs a conic ring on the emblem, and a 4px side stripe",
+    "file": "apps/frontend/src/local/deda.css",
+    "line": 11,
+    "screens": "Corner button vs dock header emblem; dock in Correções/Suporte mode",
+    "problem": "The corner ring uses --deda-sb360-ring, a 90deg linear-gradient (green left, red right), while the header emblem uses --deda-sb360-conic (quadrants). The same mark shows two color distributions. .deda-panel-dock.is-correcting adds a one-sided 4px primary border-left (11), close to the side-stripe pattern DESIGN.md rejects; the Azul Profundo edit bar already signals the mode.",
+    "fix": "Draw the corner ring with the conic gradient (reuse the .deda-emblem-ring mask technique, or change the border-box background to var(--deda-sb360-conic)). Replace the 4px border-left with the normal 1px border in var(--primary) around the dock, plus the existing edit bar.",
+    "command": "/impeccable polish"
+   },
+   {
+    "id": "DEDA-13",
+    "severity": "P3",
+    "title": "Small copy and hierarchy polish in support lists and decisions",
+    "file": "apps/frontend/src/local/deda.tsx",
+    "line": 159,
+    "screens": "Fila de suporte and Meus relatos drawers",
+    "problem": "The decisions 'Analisar / Pedir detalhe / Resolver / Encerrar' are four equal-weight outline buttons with no primary, though 'Resolver' is the usual outcome. Support cards show the raw route path ('/local/territory') and an 8-character protocol instead of the screen title. The Tarefas 'Competência' field is a native type=month input (236), which can render in English ('October 2025'), as the same control does on acs__timeline-celular.",
+    "fix": "Give 'Resolver' the primary .deda-btn style and keep the others secondary. Show the screen title (the /context title or a route→title map from the menu) instead of the path, plus the protocol. Replace the native month input with the app's existing month/year selects (as in the indicator filters) so the field reads in pt-BR.",
+    "command": "/impeccable polish"
+   }
+  ]
+ }
+]

@@ -33,3 +33,30 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  impeccable-detector:
+    # Detector de anti-padrões de interface (skill Impeccable). O motor é baixado da release fixada na skill e só roda
+    # se o SHA-256 conferir com scripts/engine-checksums.txt. Qualquer achado novo reprova (baseline atual: zero).
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download and verify the Impeccable engine
+        run: |
+          set -euo pipefail
+          skill=.claude/skills/impeccable/scripts
+          version=$(tr -d '[:space:]' < "$skill/VERSION")
+          expected=$(awk -v v="$version" '$1==v && $2=="impeccable-linux-x64" {print $3}' "$skill/engine-checksums.txt")
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/impeccable" "https://github.com/pbakaus/impeccable/releases/download/engine-v$version/impeccable-linux-x64"
+          echo "$expected  $RUNNER_TEMP/impeccable" | sha256sum -c -
+          chmod 0755 "$RUNNER_TEMP/impeccable"
+
+      - name: Run the detector on the frontend
+        env:
+          IMPECCABLE_NO_TELEMETRY: "1"
+          DO_NOT_TRACK: "1"
+          IMPECCABLE_SKILL_DIR: .claude/skills/impeccable
+        run: "$RUNNER_TEMP/impeccable" detect --github apps/frontend/src

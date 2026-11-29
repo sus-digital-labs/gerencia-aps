@@ -4,10 +4,17 @@
     "target": "ES2022",
     "jsx": "react-jsx",
     "paths": {
-      "@/lib/trpc": ["./apps/frontend/src/local/trpc.ts"],
-      "@/*": ["./apps/frontend/src/*"],
-      "@shared/*": ["./shared/*"]
-    }
+      "@/lib/trpc": [
+        "./apps/frontend/src/local/trpc.ts"
+      ],
+      "@/*": [
+        "./apps/frontend/src/*"
+      ],
+      "@shared/*": [
+        "./shared/*"
+      ]
+    },
+    "resolveJsonModule": true
   },
   "include": [
     "../apps/backend/local/**/*.ts",

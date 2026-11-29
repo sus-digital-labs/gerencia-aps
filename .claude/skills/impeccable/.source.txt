@@ -1,0 +1,6 @@
+source: https://github.com/pbakaus/impeccable
+tag: skill-v4.11.1
+skill_version: 4.11.1
+engine_version: 0.1.31
+files: 63 (git blob SHA-1 verified against the tag tree on 27/11/2026)
+engine_binary: not downloaded; the launcher fetches it on first run (sha256 pinned in scripts/engine-checksums.txt); on ANTON-254 it must run only inside Docker after owner approval
