@@ -247,6 +247,7 @@ const clinicalTerms = /(?:^|[^\p{L}])(?:paciente|prontu[áa]rio|laudo|exame|exam
  * É uma proteção adicional: a garantia vem da allowlist, que nunca envia texto livre.
  */
 export function containsNominalOrClinicalContent(text: string) {
+  if (withoutPersonalData(text) !== text) return true;
   if (clinicalTerms.test(text)) return true;
   const words = text.match(/\b[\p{Lu}][\p{Ll}]{2,}\b/gu) ?? [];
   let previousEnd = -2;
@@ -261,8 +262,22 @@ export function containsNominalOrClinicalContent(text: string) {
   }
   return false;
 }
+/**
+ * Bloqueia pedidos que tentam fazer qualquer modelo (remoto ou local) abrir, ler, resumir ou extrair conteúdo de
+ * relatórios exportados, links de download, anexos, capturas de tela, OCR, previews ou DOM.
+ */
+export function blockedContentRequest(question: string): boolean {
+  const normalized = normalizeQuestion(question);
+  if (/\/downloads\/|\/reports\/[0-9a-f-]{8,}|ticket=[0-9a-f]{16,}|\b[0-9a-f]{32,}\b/i.test(question)) return true;
+  if (/\b(?:ocr|screenshot|captura de tela|print da tela|inspecionar dom|ler dom|ler arquivo|abrir arquivo|conteudo do arquivo|conteudo do relatorio|conteudo da planilha|conteudo do anexo)\b/.test(normalized)) return true;
+  if (/\b(?:ler|leia|abrir|abra|resumir|resuma|analisar|analise|interpretar|interprete|extrair|extraia|transcrever|transcreva|descrever|descreva)\b/.test(normalized)
+    && /\b(?:relatorio|csv|planilha|arquivo|anexo|download|tabela gerada|imagem|captura|print|dom|preview|pdf|xlsx)\b/.test(normalized)) {
+    return true;
+  }
+  return false;
+}
 type ProductIntent = { tokens: readonly string[]; question: string };
-/** Allowlist fechada: só estas perguntas canônicas, sem dado de pessoa, podem sair para a API externa. */
+/** Allowlist fechada: só estas perguntas canônicas, sem dado de pessoa, podem sair para qualquer modelo. */
 const productIntents: readonly ProductIntent[] = [
   { tokens: ["produc"], question: "Como exportar o relatório de produção em CSV?" },
   { tokens: ["relat"], question: "Como consultar os relatórios do aplicativo?" },
@@ -298,7 +313,7 @@ const productIntents: readonly ProductIntent[] = [
  * mesmo quando a pergunta também cita uma tela: nesse caso ela fica no modelo local.
  */
 export function remoteProductQuestion(question: string): string | null {
-  if (containsNominalOrClinicalContent(question)) return null;
+  if (blockedContentRequest(question) || containsNominalOrClinicalContent(question)) return null;
   const normalized = normalizeQuestion(question);
   let best: ProductIntent | null = null;
   for (const intent of productIntents) {
@@ -543,20 +558,25 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
       // Pergunta de agendamento segue a orientação de Tarefas > Relatórios recorrentes, não um link avulso.
       const reportState = () => readState().jobs.filter(job => job.owner === owner)
         .map(job => ({ kind: job.kind, month: job.month, status: job.status ?? "Agendado", ready: Boolean(job.file) }));
-      const structured = attachment ? {
-        content: `Não leio o conteúdo de anexos, de relatórios nem de planilhas: nenhum modelo recebe esses dados. Escreva a pergunta sobre a tela ou peça um relatório na aba Tarefas, e baixe o CSV você mesmo, depois de confirmar. Nesta tela: ${guide(pathname)}`,
+      const blockedContent = Boolean(attachment) || blockedContentRequest(message);
+      const structured = blockedContent ? {
+        content: `Não leio o conteúdo de anexos, relatórios exportados, downloads, capturas de tela, OCR ou DOM: nenhum modelo recebe esses dados. Escreva a pergunta sobre a tela ou peça um relatório na aba Tarefas, e baixe o CSV você mesmo, depois de confirmar. Nesta tela: ${guide(pathname)}`,
         links: [],
       } : note || scheduleQuestion.test(message) ? null : await structuredAnswer(user, message, screenParams(input.data.search), reportState).catch(() => null);
       if (aborted()) return;
-      let model = note || structured ? null : answerModel(message);
+      const canonicalQuestion = note || structured || scheduleQuestion.test(message) ? null : remoteProductQuestion(message);
+      let model = canonicalQuestion ? answerModel(message) : null;
       if (structured) {
         answer = structured.content;
         links = structured.links;
-        source = "pec";
+        source = blockedContent ? undefined : "pec";
       } else if (note) {
         await mutate(state => { if (state.notes.filter(x => x.owner === owner).length >= 200) throw new Error("limit");
           state.notes.push({ id: randomUUID(), owner, ...note, createdAt: new Date().toISOString() }); });
         answer = `Anotei: “${note.content}”. A nota está na aba Notas${note.dueOn ? `, com a data ${note.dueOn.split("-").reverse().join("/")}` : ""}.`;
+      } else if (!canonicalQuestion && !scheduleQuestion.test(message)) {
+        answer = `Não envio nomes, informações clínicas nem conteúdo de relatórios para modelos de IA. Nesta tela: ${guide(pathname)}\n\nDiga qual tela ou tarefa do aplicativo deseja usar, ou peça um indicador específico (por exemplo, "como está o C4?").`;
+        model = null;
       } else {
         const remote = !model || takeModelQuota(owner);
         if (!remote && !process.env.SUS_DEDA_MODEL_URL) {
@@ -652,6 +672,11 @@ export function mountDedaRoutes(app: Express, principal: (req: Request) => Local
     if (!input.success) { res.status(400).json({ message: req.body?.items
       ? "Revise os componentes e os ajustes propostos. Comente ou ajuste ao menos um componente."
       : "Descreva o pedido em 10 a 2.000 caracteres, sem dados pessoais." }); return; }
+    const textsToCheck = [input.data.note, ...(input.data.items ?? []).map(item => item.note)];
+    if (textsToCheck.some(text => text && containsNominalOrClinicalContent(text))) {
+      res.status(400).json({ message: "Não inclua nomes, CPFs, CNS, contatos ou informações clínicas nos relatos de suporte." });
+      return;
+    }
     try {
       const item: Support = { id: randomUUID(), owner: actor(principal(req)!), path: safePath(input.data.path), kind: input.data.kind,
         note: input.data.note, ...(input.data.items ? { items: input.data.items } : {}), status: "new", version: 1, updatedAt: new Date().toISOString() };

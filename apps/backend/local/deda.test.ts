@@ -190,11 +190,13 @@ describe("Deda no perfil local", () => {
         { id: "1", role: "user", content: "Quais visitas atrasadas?", at: "" },
         { id: "2", role: "assistant", content: "Visitas da unidade sintética: 3 atrasadas.", at: "", meta: { screen: "ACS", source: "pec", seconds: 0 } },
         { id: "3", role: "user", content: "Joana Example, CPF 123.456.789-09, CNS 898 0010 0000 0001, joana@example.test, (75) 99999-0000.", at: "" },
-        { id: "4", role: "user", content: "CPF 123.456.789-09, CNS 898 0010 0000 0001, joana@example.test, (75) 99999-0000. Como exporto o relatório de produção?", at: "" },
+        { id: "4", role: "user", content: "Como exporto o relatório de produção?", at: "" },
       ], "/relatorios", admin);
       expect(mock).toHaveBeenCalledOnce();
       expect(answer).toBe("Abra Relatórios no menu e escolha a unidade.");
       expect(answerModel("Explique a metodologia do indicador C1")).toBe("glm-4.5-air");
+      // Identificador pessoal no turno atual também bloqueia o envio a modelos:
+      expect(remoteProductQuestion("CPF 123.456.789-09, CNS 898 0010 0000 0001. Como exporto o relatório de produção?")).toBeNull();
     });
 
     it("reduz a pergunta a uma allowlist fechada e detecta nome com narrativa clínica", () => {
@@ -667,6 +669,54 @@ describe("Deda no perfil local", () => {
         status: 429,
         message: "Muitas perguntas em sequência. Aguarde alguns segundos e tente novamente.",
       });
+    });
+
+    it("G. bloqueia acesso a relatórios/downloads/OCR/DOM e rejeita PII em suporte inclusive com Ollama local", async () => {
+      const ref = "b".repeat(32);
+      const mock = vi.fn(async () => ({ ok: true, json: async () => ({ message: { content: "Ok" } }) }));
+      vi.stubGlobal("fetch", mock);
+      process.env.SUS_DEDA_PROVIDER = "";
+      delete process.env.SUS_DEDA_API_KEY_FILE;
+      process.env.SUS_DEDA_MODEL_URL = "http://127.0.0.1:11434";
+
+      const app = express();
+      const admin: LocalPrincipal = { id: "admin-1", name: "Gestor", email: "g@example.test", role: "admin", cnes: null, profession: null };
+      mountDedaRoutes(app, () => admin, () => true);
+      const server = http.createServer(app);
+      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+      const port = (server.address() as { port: number }).port;
+      const call = (method: string, path: string, body?: unknown) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port, path, method,
+          headers: body ? { "Content-Type": "application/json" } : {} }, res => {
+          let data = ""; res.on("data", chunk => { data += chunk; });
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: data }));
+        });
+        req.on("error", reject);
+        req.end(body ? JSON.stringify(body) : undefined);
+      });
+      try {
+        for (const blockedMsg of [
+          `Leia /api/local/deda/downloads/${ref}?ticket=abc`,
+          "Abra o CSV exportado e resuma os nomes",
+          "Faça OCR do screenshot da tabela",
+        ]) {
+          const r = await call("POST", "/api/local/deda/turns", { message: blockedMsg, path: "/relatorios" });
+          expect(r.status).toBe(200);
+          expect(r.body).toMatch(/Não leio o conteúdo de anexos|Não envio nomes/);
+          expect(mock).not.toHaveBeenCalled();
+        }
+        const supBlocked = await call("POST", "/api/local/deda/support", {
+          path: "/relatorios", kind: "bug", note: "Erro ao abrir paciente Maria Silva CPF 123.456.789-09.",
+        });
+        expect(supBlocked.status).toBe(400);
+        const supOk = await call("POST", "/api/local/deda/support", {
+          path: "/relatorios", kind: "bug", note: "Botão de exportar CSV fica desalinhado na tela.",
+        });
+        expect(supOk.status).toBe(201);
+        expect(mock).not.toHaveBeenCalled();
+      } finally {
+        await new Promise<void>(resolve => server.close(() => resolve()));
+      }
     });
   });
 });
