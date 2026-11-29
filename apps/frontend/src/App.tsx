@@ -38,6 +38,11 @@ const FeedbackCeoPage = screen(() => import("./local/feedback-ceo"), "FeedbackCe
 const FeedbackConsultaPage = screen(() => import("./local/feedback-consultas"), "FeedbackConsultaPage");
 const FeedbackModalityPage = screen(() => import("./local/feedback-indicadores"), "FeedbackModalityPage");
 const FeedbackQualityPage = screen(() => import("./local/feedback-indicadores"), "FeedbackQualityPage");
+const FinancialSummaryPage = screen(() => import("./local/financial-summary"), "FinancialSummaryPage");
+const OralHealthPregnantPage = screen(() => import("./local/oral-pregnant"), "OralHealthPregnantPage");
+const FeedbackAlertsPage = screen(() => import("./local/admin-extras"), "FeedbackAlertsPage");
+const FeedbackExternalSystemsPage = screen(() => import("./local/admin-extras"), "FeedbackExternalSystemsPage");
+const FeedbackBrandingPage = screen(() => import("./local/admin-extras"), "FeedbackBrandingPage");
 const IndicatorDivergencesPage = screen(() => import("./local/indicator-divergences"), "IndicatorDivergencesPage");
 const FeedbackAdminPage = screen(() => import("./local/feedback-admin"), "FeedbackAdminPage");
 const PecTerritoryWorkspace = screen(() => import("./local/territory-workspaces"), "PecTerritoryWorkspace");
@@ -71,8 +76,13 @@ export default function App() {
                 <Route path="indicadores-aps/emulti" element={<RequireScreen><FeedbackModalityPage group="multi" /></RequireScreen>} />
                 <Route path="indicadores-aps/indicadores-esb" element={<RequireScreen><FeedbackModalityPage group="dental" /></RequireScreen>} />
                 <Route path="indicadores-aps/resultado-municipal" element={<RequireScreen><FeedbackQualityPage /></RequireScreen>} />
+                <Route path="indicadores-aps/resumo-financeiro" element={<RequireScreen><FinancialSummaryPage /></RequireScreen>} />
+                <Route path="saude-bucal/gestantes" element={<RequireScreen><OralHealthPregnantPage /></RequireScreen>} />
                 <Route path={indicatorDivergencePagePath} element={<RequireScreen><IndicatorDivergencesPage /></RequireScreen>} />
                 <Route path="administracao/ultimas-visualizacoes" element={<RequireScreen><FeedbackAdminPage view="audit" /></RequireScreen>} />
+                <Route path="administracao/atencao" element={<RequireScreen><FeedbackAlertsPage /></RequireScreen>} />
+                <Route path="administracao/brasao" element={<RequireScreen><FeedbackBrandingPage /></RequireScreen>} />
+                <Route path="administracao/sistemas-externos" element={<RequireScreen><FeedbackExternalSystemsPage /></RequireScreen>} />
                 {/* Fila de aprovação: o servidor filtra pelo escopo (administração ou enfermeira da unidade). */}
                 <Route path="administracao/aprovar-cadastros" element={<PendingApprovalsPage />} />
                 <Route path="administracao/gerenciar-usuarios" element={<RequireScreen><FeedbackAdminPage view="users" /></RequireScreen>} />

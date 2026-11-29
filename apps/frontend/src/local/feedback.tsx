@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  Activity, BadgeCheck, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, ChevronLeft, ClipboardCheck, ClipboardList, Contact,
+  Activity, BadgeCheck, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, ChevronLeft, ClipboardCheck, ClipboardList, Coins, Contact,
   FileText, GraduationCap, HeartHandshake, HeartPulse, History, Home, Hospital, LayoutGrid, ListChecks, Map as MapIcon, MapPin,
-  RefreshCw, School, Settings, ShieldCheck, Stethoscope, Syringe, Upload, Users, Utensils, Wifi,
+  PlugZap, RefreshCw, School, Settings, ShieldAlert, ShieldCheck, Stethoscope, Syringe, Upload, Users, Utensils, Wifi,
   type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,6 +68,9 @@ const feedbackModules: Module[] = [
     { title: "Escolas", href: "/administracao/escolas", icon: School },
     { title: "Microáreas e Distritos", href: "/administracao/microareas-distritos", icon: MapIcon },
     { title: "Importar dados", href: "/administracao/importar-dados", icon: Upload },
+    { title: "Atenção", href: "/administracao/atencao", icon: ShieldAlert },
+    { title: "Alterar brasão", href: "/administracao/brasao", icon: Building2 },
+    { title: "Sistemas externos", href: "/administracao/sistemas-externos", icon: PlugZap },
   ] },
   { slug: "vinculo-acompanhamento", sidebarHref: "/vinculos", title: "Vínculo e Acompanhamento", note: "Cadastro, acompanhamento e avaliação dos vinculados", icon: MapPin, cardIcon: vinculoAcompanhamentoIcon, shortcuts: [
     { title: "Resultado Vínculo Acompanhamento", href: "/vinculo-acompanhamento/resultado", icon: ChartNoAxesCombined, cardIcon: vaResultadoIcon },
@@ -83,6 +86,7 @@ const feedbackModules: Module[] = [
     { title: "eMulti", href: "/indicadores-aps/emulti", cardIcon: apsEmultiIcon },
     { title: "eSB", href: "/indicadores-aps/indicadores-esb", cardIcon: apsEsbIcon },
     { title: "Resultado Indicadores Qualidade", href: "/indicadores-aps/resultado-municipal", icon: ChartNoAxesCombined },
+    { title: "Resumo financeiro (Portaria 3.493)", href: "/indicadores-aps/resumo-financeiro", icon: Coins },
     { title: "Divergência Dados Indicadores", href: indicatorDivergencePagePath, cardIcon: apsDivergenciaIcon },
   ], gap: "Divergências com o Siaps exigem conciliação com a publicação da competência." },
   { slug: "gestao-cadastros", sidebarHref: "/qualidade", title: "Gestão cadastros", note: "Qualidade dos cadastros, território e famílias", icon: Users, cardIcon: gestaoCadastrosIcon, shortcuts: [
@@ -97,6 +101,7 @@ const feedbackModules: Module[] = [
   ] },
   { slug: "saude-bucal", sidebarHref: "/", title: "Saúde Bucal", note: "Indicadores eSB, especialidades (CEO) e produção", icon: HeartPulse, cardIcon: saudeBucalIcon, shortcuts: [
     { title: "Indicadores eSB", href: "/indicadores-aps/indicadores-esb", cardIcon: saudeBucalEsbIcon },
+    { title: "Gestantes (recorte C3 · prática K)", href: "/saude-bucal/gestantes", icon: HeartPulse },
     { title: "CEO", href: ceoPagePath, icon: Stethoscope },
     { title: "Produção odontológica", href: "/relatorios/producao", cardIcon: listIcon },
   ], gap: "LRPD e SESB dependem de fontes e regras assistenciais próprias." },

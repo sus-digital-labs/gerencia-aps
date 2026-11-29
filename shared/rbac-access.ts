@@ -113,7 +113,7 @@ export function apiRequirement(path: string, query: Record<string, unknown> = {}
   if (path === "/local/indicadores/divergencias") return any("page:divergencia-indicadores");
   if (path === "/local/territorial/avaliacoes") return any("page:avaliacao-atendimento");
   if (path === "/local/upa/classificacao" || path === "/local/upa/unidades") return any("page:upa-classificacao");
-  if (path === "/local/indicators") return indicatorRequirement(listOf(query.code));
+  if (path === "/local/indicators" || path === "/local/financial-summary") return indicatorRequirement(listOf(query.code));
   if (path === "/local/roster" || path === "/local/contributions" || path === "/local/contributions/detail") return any("page:lista-nominal");
   if (path === "/local/quality" || path === "/local/quality-list") return any("page:qualidade-dados");
   if (path === "/local/territory") return any("page:territorio-familias");
@@ -127,7 +127,7 @@ export function apiRequirement(path: string, query: Record<string, unknown> = {}
   if (path.startsWith("/local/reports/")) return any("module:producao");
   if (path === "/local/feedback-admin/audit") return any("admin:audit");
   if (path === "/local/feedback-admin/permissions") return any("admin:permissions");
-  if (path === "/local/feedback-admin/sync") return any("admin:sync");
+  if (path === "/local/feedback-admin/sync" || path === "/local/feedback-admin/alerts" || path === "/local/feedback-admin/external-systems") return any("admin:sync");
   const workspace = path.match(/^\/local\/workspaces\/(visits|families|follow-up)(?:\/|$)/)?.[1];
   if (workspace) return any(workspacePermissions[workspace]);
   if (path === "/local/deda" || path.startsWith("/local/deda/")) return any("feature:deda");
@@ -147,7 +147,8 @@ export const pecOnlyFeedbackViews: readonly FeedbackReadId[] = ["agenda", "atend
 /** Consultas administrativas que o servidor só entrega ao superadmin (administrativeReads em feedback-queries.ts). */
 export const superadminFeedbackViews: readonly FeedbackReadId[] = ["estabelecimentos", "microareas-distritos", "lotacoes", "escolas"];
 const superadminPaths = new Set(["/administracao/importar-dados", "/administracao/estabelecimentos-equipes-servicos",
-  "/administracao/profissionais-lotacoes", "/administracao/escolas", "/administracao/microareas-distritos"]);
+  "/administracao/profissionais-lotacoes", "/administracao/escolas", "/administracao/microareas-distritos",
+  "/administracao/atencao", "/administracao/brasao", "/administracao/sistemas-externos"]);
 const feedbackViewByPath = new Map(Object.entries(feedbackViews).map(([id, view]) => [view.path, id as FeedbackReadId]));
 
 const reportAliases: Record<string, ReportKindKey> = {
@@ -176,6 +177,8 @@ export function screenRule(pathname: string): ScreenRule | null {
   if (path === "/indicadores-aps/esf-eap") return { require: any("page:esf-eap"), requiresGeneralIndicators: true };
   if (path === "/indicadores-aps/emulti") return { require: any("page:emulti"), requiresGeneralIndicators: true };
   if (path === "/indicadores-aps/indicadores-esb") return { require: any("page:esb", "page:saude-bucal-esb"), requiresGeneralIndicators: true };
+  if (path === "/saude-bucal/gestantes") return { require: any("page:esf-eap", "page:saude-bucal-esb"), requiresGeneralIndicators: true };
+  if (path === "/indicadores-aps/resumo-financeiro") return { require: any("page:resultado-indicadores", "module:indicadores-aps"), requiresGeneralIndicators: true };
   if (path === "/indicadores-aps/resultado-municipal") return { require: any("page:resultado-indicadores"), requiresGeneralIndicators: true };
   if (path === "/vinculo-acompanhamento/resultado" || path === "/vinculos" || path === "/cvat") {
     return { require: any("page:vinculo-resultado"), requiresGeneralIndicators: true };

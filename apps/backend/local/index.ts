@@ -33,7 +33,10 @@ import { requireActiveTeam } from "./pec-directory";
 import { acsRouter } from "./acs";
 import { territoryWorkspaces } from "./territory-workspaces";
 import { feedbackReads } from "./feedback-reads";
-import { loadFeedbackAudit, loadFeedbackPermissions, loadFeedbackSync } from "./feedback-admin";
+import { loadFeedbackAlerts, loadFeedbackAudit, loadFeedbackPermissions, loadFeedbackSync, loadExternalSystemsInventory } from "./feedback-admin";
+import { deleteBrandingCrest, getBrandingMeta, readBrandingImage, saveBrandingCrest } from "./branding";
+import { buildFinancialSummary } from "@shared/aps-financial";
+import { INDICATOR_NAMES } from "@shared/aps-indicators";
 import { listUrgentCareUnits, loadUrgentCare, urgentCareRequest } from "./urgent-care";
 import { ceoRequest, listCeoUnits, loadCeoProduction } from "./ceo";
 import { mountReportRoutes } from "./reports";
@@ -480,10 +483,10 @@ app.use("/api", async (req, res, next) => {
     res.status(403).json({ message: "Esta ação exige o superadmin." }); return;
   }
   // Auditoria e sincronização não têm recorte de unidade: a permissão administrativa, já conferida no RBAC, basta.
-  if (req.path === "/local/feedback-admin/audit" || req.path === "/local/feedback-admin/sync") { next(); return; }
-  // Atualidade dos dados: só datas agregadas, sem recorte de unidade nem dado nominal.
-  if (["/local/profile", "/local/directory", "/local/freshness"].includes(req.path)) { next(); return; }
-  const general = ["/local/indicators", "/local/gamification", "/local/territorial/siaps"].includes(req.path);
+  if (["/local/feedback-admin/audit", "/local/feedback-admin/sync", "/local/feedback-admin/alerts", "/local/feedback-admin/external-systems"].includes(req.path)) { next(); return; }
+  // Atualidade dos dados e brasão municipal de leitura: sem dado nominal nem recorte de unidade.
+  if (["/local/profile", "/local/directory", "/local/freshness", "/local/branding", "/local/branding/image"].includes(req.path)) { next(); return; }
+  const general = ["/local/indicators", "/local/financial-summary", "/local/gamification", "/local/territorial/siaps"].includes(req.path);
   if (user.pecIdentity && general) {
     if (user.generalIndicators) next();
     else res.status(403).json({ message: "Seu perfil no PEC não permite esta consulta." });
@@ -543,6 +546,38 @@ app.get("/api/local/feedback-admin/sync", api(async req => {
   const user = principal(req)!;
   if (user.role !== "admin" && !hasPermission(user, "admin:sync")) throw new TRPCError({ code: "FORBIDDEN" });
   return loadFeedbackSync();
+}));
+app.get("/api/local/feedback-admin/alerts", api(async req => {
+  const user = principal(req)!;
+  if (user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+  return loadFeedbackAlerts(readCvatComplements().records.size > 0);
+}));
+app.get("/api/local/feedback-admin/external-systems", api(async req => {
+  const user = principal(req)!;
+  if (user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+  return loadExternalSystemsInventory();
+}));
+app.get("/api/local/branding", api(() => getBrandingMeta()));
+app.get("/api/local/branding/image", (req, res) => {
+  const asset = readBrandingImage();
+  if (!asset) { res.status(404).end(); return; }
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, max-age=300");
+  res.type(asset.mimeType).send(asset.buffer);
+});
+app.post("/api/local/branding", express.raw({ type: "*/*", limit: "1100kb" }), api(req => {
+  const user = principal(req)!;
+  if (user.role !== "admin" || !sameOrigin(req)) throw new TRPCError({ code: "FORBIDDEN" });
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Envie a imagem raster do brasão." });
+  }
+  const municipalityName = typeof req.query.municipalityName === "string" ? req.query.municipalityName : null;
+  return saveBrandingCrest({ buffer: req.body, municipalityName });
+}));
+app.delete("/api/local/branding", api(req => {
+  const user = principal(req)!;
+  if (user.role !== "admin" || !sameOrigin(req)) throw new TRPCError({ code: "FORBIDDEN" });
+  return deleteBrandingCrest();
 }));
 app.get("/api/local/rbac", api(async req => {
   const user = principal(req)!;
@@ -803,6 +838,29 @@ async function readIndicatorPanel(input: Parameters<typeof loadIndicators>[0]) {
 app.get("/api/local/indicators", api(async req => {
   const codes = typeof req.query.code === "string" ? [req.query.code] : req.query.code;
   return readIndicatorPanel(indicatorRequestSchema.parse({ ...req.query, codes }));
+}));
+app.get("/api/local/financial-summary", api(async req => {
+  const codes = typeof req.query.code === "string" ? [req.query.code] : req.query.code;
+  const parsed = indicatorRequestSchema.parse({ ...req.query, codes });
+  const panel = await readIndicatorPanel(parsed);
+  const indicators = panel.indicators.map(metric => {
+    const row = metric.history.find(item => item.referenceMonth === panel.scope.referenceMonth);
+    return {
+      code: metric.code,
+      name: INDICATOR_NAMES[metric.code],
+      status: row?.status ?? "UNAVAILABLE",
+      value: row && "value" in row ? row.value : null,
+      concept: row && "concept" in row ? row.concept : null,
+    };
+  });
+  return {
+    scope: panel.scope,
+    sourceThrough: panel.sourceThrough,
+    ...buildFinancialSummary({
+      indicators,
+      hasSiapsComplements: readCvatComplements().records.size > 0,
+    }),
+  };
 }));
 
 app.get("/api/local/roster", api(req => loadRoster(rosterRequestSchema.parse(req.query))));
