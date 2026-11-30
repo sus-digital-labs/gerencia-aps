@@ -335,10 +335,10 @@ const cardShellClass = "group relative flex min-h-14 flex-col justify-center gap
 const cardLinkClass = "flex w-full items-center gap-3 text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none sm:flex-col sm:justify-center sm:gap-3.5 sm:text-center";
 const iconBoxClass = "flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--feedback-tone-soft,var(--accent))] text-[color:var(--feedback-tone,var(--primary))] transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:size-16";
 
-type CardEntry = Shortcut & { note?: string };
+export type CardEntry = Shortcut & { note?: string };
 type FeedbackTone = "green" | "blue" | "red" | "yellow";
 
-function FeedbackCardList({ cards, scope, tone }: { cards: CardEntry[]; scope: URLSearchParams; tone?: FeedbackTone }) {
+export function FeedbackCardList({ cards, scope, tone }: { cards: CardEntry[]; scope: URLSearchParams; tone?: FeedbackTone }) {
   const id = useId();
   const withNotes = cards.some(card => card.note);
   return <ul className={cn("grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 xl:grid-cols-4", !withNotes && "sm:auto-rows-fr", tone && `feedback-tone-${tone}`)}>

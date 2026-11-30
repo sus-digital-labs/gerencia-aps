@@ -19,7 +19,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ReportData } from "../../../backend/local/reports-data";
-import { feedbackScopedHref } from "./feedback";
+import { feedbackScopedHref, FeedbackCardList, type CardEntry } from "./feedback";
+import { FEEDBACK_TOPICS, topicHref } from "@shared/feedback-topics";
+import { Baby, Droplets, HeartHandshake, HeartPulse, PersonStanding, Stethoscope, Users } from "lucide-react";
 import { formatPecNumber, formatPecValue, pecJson, usePecPanel, usePecScope, type PecResult } from "./pec";
 
 const modalities = {
@@ -31,6 +33,12 @@ type Modality = keyof typeof modalities;
 type Scope = ReturnType<typeof usePecScope>;
 const codesFor=(group:Modality)=>APS_INDICATOR_GROUPS[group].codes;
 const isModality=(value:string):value is Modality=>value in modalities;
+
+/** Ícones dos temas, na mesma ordem dos cartões do êSUS Feedback legado. */
+const topicIcons:Record<string,CardEntry["icon"]>={C1:Users,C2:Baby,C3:HeartPulse,C4:Droplets,C5:Stethoscope,C6:PersonStanding,C7:HeartHandshake};
+function topicCards(group:Modality):CardEntry[]{
+  return FEEDBACK_TOPICS[group].map(topic=>({ title:topic.title, href:topicHref(group,topic.slug), note:topic.note, icon:topicIcons[topic.code] }));
+}
 
 function IndFrame({title,subtitle,scope,onRefresh,refreshing,children}: {
   title:string; subtitle?:string; scope:Scope; onRefresh?:()=>void; refreshing?:boolean; children:ReactNode;
@@ -58,10 +66,17 @@ export function FeedbackModalityPage({group}: {group:Modality}) {
   return <IndFrame title={mode.title} scope={scope} onRefresh={()=>void panel.refetch()} refreshing={panel.isFetching}>
     {scope.team && panel.isPending && <CardGridSkeleton count={codesFor(group).length} label="Consultando indicadores no PEC…" className="grid-cols-1 md:grid-cols-2" />}
     {panel.error && <PecErrorNotice error={panel.error} failedAt={panel.errorUpdatedAt} onRetry={()=>void panel.refetch()} retrying={panel.isFetching} />}
-    {panel.data && <IndicatorGrid onRetry={()=>void panel.refetch()} retrying={panel.isFetching} failedAt={panel.dataUpdatedAt || undefined}
-      linkFor={code=>canOpenScreen(user,`/indicador/${code}`) ? `/indicador/${code}?${scope.linkParams}` : null}
-      items={panel.data.indicators.map(metric=>({code:metric.code,name:INDICATOR_NAMES[metric.code],category:mode.title,
-        result:metric.history.find(item=>item.referenceMonth===scope.month)}))} />}
+    {/* Navegação igual à do êSUS Feedback: um cartão por tema, cada um abrindo só o seu indicador. */}
+    <FeedbackCardList cards={topicCards(group)} scope={new URLSearchParams(scope.linkParams)} />
+    {panel.data && <details className="rounded-xl border bg-card p-3">
+      <summary className="cursor-pointer text-sm font-semibold text-primary">Ver o painel completo desta modalidade</summary>
+      <div className="pt-3">
+        <IndicatorGrid onRetry={()=>void panel.refetch()} retrying={panel.isFetching} failedAt={panel.dataUpdatedAt || undefined}
+          linkFor={code=>canOpenScreen(user,`/indicador/${code}`) ? `/indicador/${code}?${scope.linkParams}` : null}
+          items={panel.data.indicators.map(metric=>({code:metric.code,name:INDICATOR_NAMES[metric.code],category:mode.title,
+            result:metric.history.find(item=>item.referenceMonth===scope.month)}))} />
+      </div>
+    </details>}
   </IndFrame>;
 }
 

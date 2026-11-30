@@ -38,6 +38,7 @@ const FeedbackCeoPage = screen(() => import("./local/feedback-ceo"), "FeedbackCe
 const FeedbackConsultaPage = screen(() => import("./local/feedback-consultas"), "FeedbackConsultaPage");
 const FeedbackModalityPage = screen(() => import("./local/feedback-indicadores"), "FeedbackModalityPage");
 const FeedbackQualityPage = screen(() => import("./local/feedback-indicadores"), "FeedbackQualityPage");
+const FeedbackTopicPage = screen(() => import("./local/feedback-topic"), "FeedbackTopicPage");
 const FinancialSummaryPage = screen(() => import("./local/financial-summary"), "FinancialSummaryPage");
 const OralHealthPregnantPage = screen(() => import("./local/oral-pregnant"), "OralHealthPregnantPage");
 const FeedbackAlertsPage = screen(() => import("./local/admin-extras"), "FeedbackAlertsPage");
@@ -73,8 +74,11 @@ export default function App() {
                 <Route path="feedback/:module" element={<RequireScreen><FeedbackPage /></RequireScreen>} />
                 {feedbackReadIds.map(view => <Route key={view} path={feedbackViews[view].path} element={<RequireScreen><FeedbackConsultaPage view={view} /></RequireScreen>} />)}
                 <Route path="indicadores-aps/esf-eap" element={<RequireScreen><FeedbackModalityPage group="primary" /></RequireScreen>} />
+                <Route path="indicadores-aps/esf-eap/:topic" element={<RequireScreen><FeedbackTopicPage group="primary" /></RequireScreen>} />
                 <Route path="indicadores-aps/emulti" element={<RequireScreen><FeedbackModalityPage group="multi" /></RequireScreen>} />
+                <Route path="indicadores-aps/emulti/:topic" element={<RequireScreen><FeedbackTopicPage group="multi" /></RequireScreen>} />
                 <Route path="indicadores-aps/indicadores-esb" element={<RequireScreen><FeedbackModalityPage group="dental" /></RequireScreen>} />
+                <Route path="indicadores-aps/indicadores-esb/:topic" element={<RequireScreen><FeedbackTopicPage group="dental" /></RequireScreen>} />
                 <Route path="indicadores-aps/resultado-municipal" element={<RequireScreen><FeedbackQualityPage /></RequireScreen>} />
                 <Route path="indicadores-aps/resumo-financeiro" element={<RequireScreen><FinancialSummaryPage /></RequireScreen>} />
                 <Route path="saude-bucal/gestantes" element={<RequireScreen><OralHealthPregnantPage /></RequireScreen>} />

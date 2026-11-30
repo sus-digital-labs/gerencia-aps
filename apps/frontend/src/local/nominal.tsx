@@ -12,6 +12,7 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import { hasPermission } from "@/lib/access";
 import { Badge } from "@/components/ui/badge";
+import { CareRowDetail } from "./care-row-detail";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -249,12 +250,12 @@ function PracticePill({ item, highlighted, eapAutoCredit = false }: { item: Nomi
   return (
     <span
       title={`${item.label} · ${statusText} (${item.weight} pts)`}
-      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${tone} ${ring}`}
+      aria-label={`${item.label}: ${statusText}`}
+      className={`inline-flex items-center justify-center rounded-md border p-1 ${tone} ${ring}`}
     >
-      <CategoryIcon className="size-3 shrink-0 opacity-80" aria-hidden="true" />
-      <span>{eapAutoCredit ? `${item.shortLabel} · Crédito eAP` : item.shortLabel}</span>
-      <Icon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="sr-only">{statusText}</span>
+      <CategoryIcon className="size-3.5 shrink-0" aria-hidden="true" />
+      <Icon className="size-3 shrink-0 opacity-80" aria-hidden="true" />
+      <span className="sr-only">{eapAutoCredit ? `${item.shortLabel} · Crédito eAP` : item.shortLabel}: {statusText}</span>
     </span>
   );
 }
@@ -303,11 +304,11 @@ function CareLineTagsCell({ row, month, cnes, ine }: {
               key={tag.code}
               to={`/indicador/${tag.code}?${scopeParams}`}
               title={`${tag.label} · ${CARE_LINE_STATE_LABELS[tag.state]} (${tag.numerator}/${tag.denominator}) — abrir lista nominal`}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-opacity hover:opacity-85 ${tone}`}
+              aria-label={`${tag.label}: ${CARE_LINE_STATE_LABELS[tag.state]} (${tag.numerator}/${tag.denominator})`}
+              className={`inline-flex items-center justify-center rounded-md border p-1 transition-opacity hover:opacity-85 ${tone}`}
             >
-              <Icon className="size-3 shrink-0" aria-hidden="true" />
-              <span>{tag.label}</span>
-              <span className="tabular-nums opacity-85">({tag.numerator}/{tag.denominator})</span>
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only">{tag.label} · {CARE_LINE_STATE_LABELS[tag.state]} ({tag.numerator}/{tag.denominator})</span>
             </Link>
           );
         })}
@@ -568,6 +569,7 @@ function NominalRows({ team, month, code, contribution, practice, cohortStage, s
                 </TableHead>
               )}
               {isCvat && <TableHead className="sticky right-0 z-10 border-l bg-muted text-right">Detalhes</TableHead>}
+              {isCarePractices && <TableHead className="sticky right-0 z-10 border-l bg-muted text-right">Detalhes</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -594,9 +596,10 @@ function NominalRows({ team, month, code, contribution, practice, cohortStage, s
                     ? "border-border bg-muted text-muted-foreground"
                     : "border-status-danger/35 bg-status-danger/10 text-destructive-text";
               const StatusIcon = isComplete ? CheckCircle2 : isPartial ? AlertTriangle : den === 0 ? Info : Clock3;
-              const open = Boolean(row.person && expanded.has(row.person));
+              const rowKey = row.person ?? `${row.name}#${index}`;
+              const open = expanded.has(rowKey);
               const detailId = `cvat-detail-${row.person ?? index}`;
-              const columns = 3 + (isCarePractices ? 1 : 0) + (isCvat ? 3 : 0) + (code ? 2 : 0) + (isCvat ? 1 : 0);
+              const columns = 3 + (isCarePractices ? 2 : 0) + (isCvat ? 3 : 0) + (code ? 2 : 0) + (isCvat ? 1 : 0);
               const visiblePractices = (row.practices ?? []).filter(item => item.status !== "not_applicable");
               const pct = den > 0 ? Math.min(100, Math.round((num / den) * 100)) : 0;
               const barTone = isComplete ? "bg-status-ok" : isPartial ? "bg-status-warn" : "bg-status-danger";
@@ -698,7 +701,7 @@ function NominalRows({ team, month, code, contribution, practice, cohortStage, s
                           type="button" size="sm" variant="ghost"
                           aria-expanded={open} aria-controls={detailId}
                           aria-label={`${open ? "Ocultar" : "Ver"} detalhes de ${row.name}`}
-                          onClick={() => toggle(row.person!)}
+                          onClick={() => toggle(rowKey)}
                           className="text-primary max-sm:min-h-11"
                         >
                           {open ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />} {open ? "Ocultar" : "Ver detalhes"}
@@ -706,11 +709,26 @@ function NominalRows({ team, month, code, contribution, practice, cohortStage, s
                       )}
                     </TableCell>
                   )}
+                  {isCarePractices && (
+                    <TableCell className="sticky right-0 z-10 whitespace-nowrap border-l bg-card text-right">
+                      <Button
+                        type="button" size="sm" variant="ghost"
+                        aria-expanded={open} aria-controls={detailId}
+                        aria-label={`${open ? "Ocultar" : "Ver"} pendências de ${row.name}`}
+                        onClick={() => toggle(rowKey)}
+                        className="text-primary max-sm:min-h-11"
+                      >
+                        {open ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />} {open ? "Ocultar" : "Ver pendências"}
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
-                {open && row.person && (
+                {open && (row.person || isCarePractices) && (
                   <TableRow className="bg-muted/60 hover:bg-muted/60">
                     <TableCell colSpan={columns} className="whitespace-normal p-0">
-                      <CvatRowDetail team={team} month={month} person={row.person} id={detailId} />
+                      {isCarePractices && code
+                        ? <CareRowDetail id={detailId} code={code} row={row} team={team} month={month} />
+                        : row.person ? <CvatRowDetail team={team} month={month} person={row.person} id={detailId} /> : null}
                     </TableCell>
                   </TableRow>
                 )}

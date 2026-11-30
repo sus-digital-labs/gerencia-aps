@@ -12,6 +12,9 @@ import {
 } from "./acs-active-search";
 import type { LocalPrincipal } from "./users";
 import { acsGoalCreateSchema, createAcsGoal, deleteAcsGoal, loadAcsGoals } from "./acs-goals";
+import {
+  careTaskCreateSchema, careTaskScopeSchema, careTaskStatusSchema, createCareTask, listCareTasks, updateCareTaskStatus,
+} from "./care-tasks";
 
 function endpoint(load: (req: Request) => unknown | Promise<unknown>): RequestHandler {
   return async (req, res) => {
@@ -104,6 +107,37 @@ export function acsRouter(
     }
     next();
   }, json({ limit: "2kb" }), endpoint(req => updateAcsTask(acsTaskUpdateSchema.parse(req.body))));
+  // Tarefas de visita criadas na lista nominal: o cidadão vai para o ACS responsável pela microárea.
+  router.get("/care-tasks", endpoint(req => listCareTasks(careTaskScopeSchema.parse(req.query))));
+  router.post("/care-tasks", (req, res, next) => {
+    if (!sameOrigin(req) || !req.is("application/json")) {
+      res.status(403).json({ message: "Abra a lista nominal para criar uma tarefa de visita." });
+      return;
+    }
+    next();
+  }, json({ limit: "4kb" }), async (req, res) => {
+    try {
+      const parsed = careTaskCreateSchema.parse(req.body);
+      const author = currentUser?.(req)?.name;
+      const created = await createCareTask({ ...parsed, ...(author ? { createdBy: author } : {}) });
+      res.status(201).json(created);
+    } catch (error) {
+      if (error instanceof ZodError) {
+        res.status(400).json({ message: "Confira os dados da tarefa de visita." });
+      } else if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+        res.status(getHTTPStatusCodeFromError(error)).json({ message: error.message });
+      } else {
+        res.status(503).json({ message: "Não foi possível criar a tarefa de visita." });
+      }
+    }
+  });
+  router.post("/care-tasks/status", (req, res, next) => {
+    if (!sameOrigin(req) || !req.is("application/json")) {
+      res.status(403).json({ message: "Abra a lista nominal para alterar uma tarefa de visita." });
+      return;
+    }
+    next();
+  }, json({ limit: "2kb" }), endpoint(req => updateCareTaskStatus(careTaskStatusSchema.parse(req.body))));
   const handleBodyError: ErrorRequestHandler = (_error, _req, res, _next) => {
     res.status(400).json({ message: "Os dados da tarefa são inválidos." });
   };
