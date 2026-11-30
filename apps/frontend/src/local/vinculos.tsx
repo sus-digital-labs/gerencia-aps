@@ -2,11 +2,12 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileCheck2, FileWarning,
-  House, Info, MapPin, MinusCircle, Search, Stethoscope, UserRound, Users, XCircle,
+  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, FileCheck2, FlaskConical,
+  Footprints, Gauge, House, Info, MapPin, Microscope, MinusCircle, Ruler, Search, Stethoscope, Syringe,
+  UserRound, Users, XCircle,
 } from "lucide-react";
 import { INDICATOR_NAMES, type IndicatorCode } from "@shared/aps-indicators";
-import type { NominalPracticeItem, PracticeStatus } from "@shared/indicator-practices";
+import type { NominalPracticeItem, PracticeCategory, PracticeStatus } from "@shared/indicator-practices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -175,16 +176,34 @@ export function NominalQuickFilters({ value, onChange, counts }: {
   );
 }
 
-const practiceIcon: Record<PracticeStatus, typeof CheckCircle2> = {
-  met: CheckCircle2, incomplete: AlertTriangle, pending: XCircle, not_applicable: MinusCircle,
-};
-const practiceTone: Record<PracticeStatus, string> = {
-  met: "text-status-ok-text", incomplete: "text-status-warn-text", pending: "text-destructive-text", not_applicable: "text-muted-foreground",
-};
 const practiceLabel: Record<PracticeStatus, string> = {
   met: "Atendido", incomplete: "Parcial", pending: "Pendente", not_applicable: "Não se aplica",
 };
-
+/** Moldura e ponto de estado: a mesma leitura em toda a tabela. */
+const stateBox: Record<PracticeStatus, string> = {
+  met: "border-border bg-card text-status-ok-text",
+  incomplete: "border-border bg-card text-status-warn-text",
+  pending: "border-border bg-card text-destructive-text",
+  not_applicable: "border-dashed border-border bg-card text-muted-foreground",
+};
+const stateDot: Record<PracticeStatus, string> = {
+  met: "bg-status-ok", incomplete: "bg-status-warn", pending: "bg-status-danger", not_applicable: "bg-muted-foreground/60",
+};
+/** Cada categoria de boa prática tem um ícone próprio, igual em todos os indicadores. */
+const categoryIcon: Record<PracticeCategory, typeof House> = {
+  consultation: Stethoscope, vaccine: Syringe, visit: House, measurement: Ruler,
+  pressure: Gauge, exam: Microscope, feet: Footprints, dental: Stethoscope,
+};
+/** Ícone da prática: o símbolo é sempre o mesmo; o estado fica na cor, no ponto e no texto acessível. */
+function PracticeIcon({ Icon, status, text }: { Icon: typeof House; status: PracticeStatus; text: string }) {
+  return (
+    <span tabIndex={0} role="img" aria-label={text} title={text}
+      className={`relative inline-flex size-7 shrink-0 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring ${stateBox[status]}`}>
+      <Icon className="size-4" strokeWidth={1.9} aria-hidden="true" />
+      <span className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-card ${stateDot[status]}`} aria-hidden="true" />
+    </span>
+  );
+}
 /** Matriz compacta de boas práticas: um ícone por prática, com estado e nome no title. */
 export function PracticeStatusMatrix({ practices }: { practices: NominalPracticeItem[] }) {
   const visible = practices.filter(item => item.status !== "not_applicable");
@@ -193,22 +212,15 @@ export function PracticeStatusMatrix({ practices }: { practices: NominalPractice
   return (
     <div className="flex items-center gap-2">
       <div className="flex flex-wrap items-center gap-1">
-        {visible.map(item => {
-          const Icon = practiceIcon[item.status];
-          return (
-            <span key={item.id} className={`inline-flex items-center gap-1 rounded-md border bg-card px-1 py-0.5 text-xs ${practiceTone[item.status]}`}
-              title={`${item.label}: ${practiceLabel[item.status]}`} aria-label={`${item.label}: ${practiceLabel[item.status]}`}>
-              <Icon className="size-3.5" aria-hidden="true" />
-              <span className="font-semibold text-foreground">{item.id}</span>
-            </span>
-          );
-        })}
+        {visible.map(item => (
+          <PracticeIcon key={item.id} Icon={categoryIcon[item.category] ?? ClipboardCheck} status={item.status}
+            text={`${item.label}: ${practiceLabel[item.status]}`} />
+        ))}
       </div>
       {pending > 0 && <span className="text-xs font-semibold tabular-nums text-destructive-text">{pending} pend.</span>}
     </div>
   );
 }
-
 function StatusChip({ numerator, denominator }: { numerator?: number; denominator?: number }) {
   const num = numerator ?? 0;
   const den = denominator ?? 0;
@@ -226,17 +238,10 @@ function StatusChip({ numerator, denominator }: { numerator?: number; denominato
 }
 
 function StateIcon({ ok, Icon, label }: { ok: boolean | null | undefined; Icon: typeof FileCheck2; label: string }) {
-  const IconFinal = ok === null || ok === undefined ? Info : ok ? Icon : FileWarning;
-  const dot = ok === null || ok === undefined ? "bg-muted-foreground/50" : ok ? "bg-status-ok" : "bg-status-danger";
-  const text = ok === null || ok === undefined ? `${label}: indisponível` : `${label}: ${ok ? "em dia" : "pendente"}`;
-  return (
-    <span className="inline-flex items-center gap-1" title={text} aria-label={text}>
-      <IconFinal className="size-4 text-muted-foreground" aria-hidden="true" />
-      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
-    </span>
-  );
+  const status: PracticeStatus = ok === null || ok === undefined ? "not_applicable" : ok ? "met" : "pending";
+  const text = `${label}: ${ok === null || ok === undefined ? "indisponível" : ok ? "atendido" : "pendente"}`;
+  return <PracticeIcon Icon={Icon} status={status} text={text} />;
 }
-
 /** Detalhe individual em drawer lateral: tudo que saiu da tabela resumida. */
 function PersonDrawer({ open, onOpenChange, row, code, team, month }: {
   open: boolean; onOpenChange: (next: boolean) => void; row?: NominalRowItem; code: string; team: PecTeam; month: string;
@@ -404,18 +409,36 @@ export function TerritoryClassification({ publication, cadastro, acompanhamento,
   );
 }
 
-/** Legenda compacta dos estados usados na tabela. */
+/** Legenda dos ícones: o que cada símbolo significa e como o estado é lido. */
 export function PracticeLegend() {
+  const examples: { Icon: typeof House; label: string }[] = [
+    { Icon: UserRound, label: "Cadastro individual" },
+    { Icon: House, label: "Cadastro domiciliar" },
+    { Icon: ClipboardCheck, label: "2 contatos em 12 meses" },
+    { Icon: Stethoscope, label: "Contato assistencial" },
+    { Icon: Syringe, label: "Vacina" },
+    { Icon: Ruler, label: "Medida" },
+    { Icon: Microscope, label: "Exame" },
+    { Icon: Footprints, label: "Avaliação dos pés" },
+  ];
+  const states: { status: PracticeStatus; label: string }[] = [
+    { status: "met", label: "Atendido" },
+    { status: "incomplete", label: "Parcial" },
+    { status: "pending", label: "Pendente" },
+    { status: "not_applicable", label: "Não se aplica / indisponível" },
+  ];
   return (
     <details className="text-xs">
-      <summary className="flex cursor-pointer items-center gap-1 font-medium text-primary"><Info className="size-3.5" aria-hidden="true" />Legenda</summary>
-      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-        <li className="flex items-center gap-1"><CheckCircle2 className="size-3.5 text-status-ok-text" aria-hidden="true" />Atendido</li>
-        <li className="flex items-center gap-1"><AlertTriangle className="size-3.5 text-status-warn-text" aria-hidden="true" />Parcial</li>
-        <li className="flex items-center gap-1"><XCircle className="size-3.5 text-destructive-text" aria-hidden="true" />Pendente</li>
-        <li className="flex items-center gap-1"><MinusCircle className="size-3.5 text-muted-foreground" aria-hidden="true" />Não se aplica</li>
-        <li className="flex items-center gap-1"><Info className="size-3.5 text-muted-foreground" aria-hidden="true" />Indisponível</li>
-      </ul>
+      <summary className="flex cursor-pointer items-center gap-1 font-medium text-primary"><Info className="size-3.5" aria-hidden="true" />Como ler os ícones</summary>
+      <div className="mt-1.5 space-y-1.5 text-muted-foreground">
+        <ul className="flex flex-wrap gap-x-3 gap-y-1">
+          {examples.map(({ Icon, label }) => <li key={label} className="flex items-center gap-1"><Icon className="size-3.5 text-foreground" aria-hidden="true" />{label}</li>)}
+        </ul>
+        <ul className="flex flex-wrap gap-x-3 gap-y-1">
+          {states.map(({ status, label }) => <li key={status} className="flex items-center gap-1"><span className={`size-2 rounded-full ${stateDot[status]}`} aria-hidden="true" />{label}</li>)}
+        </ul>
+        <p>A cor do ícone e o ponto mostram o estado; o nome da prática aparece ao passar o mouse ou focar o ícone com Tab.</p>
+      </div>
     </details>
   );
 }
