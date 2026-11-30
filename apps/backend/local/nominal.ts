@@ -19,13 +19,16 @@ import { loadPreventiveContributions } from "./analytics/pec-preventive-care";
 import { requireActiveTeam } from "./pec-directory";
 import { queryPEC } from "./pec-db";
 
-const pageSize = 50;
+const defaultPageSize = 50;
+/** Página da lista nominal: o painel de vínculos pede 10 linhas para caber numa tela. */
+const pageSize = defaultPageSize;
 export const rosterRequestSchema = pecTeamScopeSchema.extend({
   page: z.coerce.number().int().min(1).max(500).default(1),
 });
 
 export const contributionRequestSchema = rosterRequestSchema.extend({
   code: z.enum(NOMINAL_METRIC_CODES),
+  pageSize: z.coerce.number().int().min(1).max(defaultPageSize).default(defaultPageSize),
   month: apsCompetenceSchema,
   contribution: z.enum(["counted", "pending"]).optional(),
   practice: z.string().regex(/^[A-Za-z_]{1,20}$/).optional(),
@@ -92,7 +95,7 @@ export async function loadContributions(input: z.infer<typeof contributionReques
       throw new TRPCError({ code: "FORBIDDEN", message: "Esta lista do CVAT se aplica a eSF e eAP." });
     }
     const allowedCareLines = user ? allowedCareLinesForUser(user, input.cnes, input.ine) : [];
-    return loadCvatContributions({ ...input, pageSize, code, currentMonth, allowedCareLines });
+    return loadCvatContributions({ ...input, pageSize: input.pageSize, code, currentMonth, allowedCareLines });
   }
   const primaryTeamCodes = ["C1", "C2", "C3", "C4", "C5", "C6", "C7"];
   const expectedTypes = primaryTeamCodes.includes(code) ? ["70", "76"] : code === "M1" ? ["72"] : ["71"];
@@ -102,7 +105,7 @@ export async function loadContributions(input: z.infer<typeof contributionReques
   if (input.practice && !isValidPracticeForIndicator(code, input.practice)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Boa prática inválida para o indicador selecionado." });
   }
-  const request = { ...input, pageSize, currentMonth };
+  const request = { ...input, pageSize: input.pageSize, currentMonth };
   const result = code === "B2" ? await loadB2Contributions(request)
     : code === "M1" ? await loadM1Contributions(request)
     : isCarePracticeNominalCode(code) ? (

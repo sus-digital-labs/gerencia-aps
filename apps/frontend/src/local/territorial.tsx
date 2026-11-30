@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import { APS_INDICATOR_GROUPS, CVAT_NOMINAL_CODES, INDICATOR_NAMES } from "@shared/aps-indicators";
 import { canOpenScreen } from "@shared/rbac-access";
@@ -9,7 +9,6 @@ import type { loadCvatPublic } from "../../../backend/local/analytics/cvat-publi
 import type { ReportData } from "../../../backend/local/reports-data";
 import { useAuth } from "@/_core/hooks/useAuth";
 import GlobalFilters from "@/components/filters/GlobalFilters";
-import { IndicatorGrid } from "@/components/indicators/IndicatorGrid";
 import { PageHeader } from "@/components/indicators/PageHeader";
 import { PecErrorNotice } from "@/components/indicators/PecErrorNotice";
 import { ScrollCue } from "@/components/indicators/ScrollCue";
@@ -21,52 +20,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { NominalTable } from "./nominal";
 import { formatPecNumber, formatPecValue, pecJson, usePecPanel, usePecScope } from "./pec";
 import { CardGridSkeleton, TableSkeleton } from "@/components/loading/skeletons";
+import { CvatIndicatorRow, NominalCompactTable, NominalQuickFilters, PracticeLegend, QuickSummary, TerritoryClassification } from "./vinculos";
 
 type PublicCvat = Awaited<ReturnType<typeof loadCvatPublic>>;
 type LocalCode = (typeof CVAT_NOMINAL_CODES)[number];
 type Filter = "counted" | "pending" | "all";
 const primaryTypes = ["70", "76"];
-const dimensionNames = { final: "Classificação final", cadastro: "Cadastro", acompanhamento: "Acompanhamento" };
 const publicReportUrl = "https://siaps.saude.gov.br/publico/painel-avaliacao-quadrimestre";
 const siapsManualUrl = "https://sisaps.saude.gov.br/sistemas/siaps/docs/manual/transferencia-arquivos/";
-
-function quarterTitle(quarter: string) {
-  const [year, q] = quarter.split("Q");
-  return `${q}º quadrimestre de ${year}`;
-}
-
-function PublicDistribution({ publication }: { publication: PublicCvat }) {
-  return (
-    <Card>
-      <CardHeader><CardTitle>Classificação pública do município</CardTitle></CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">{quarterTitle(publication.quarter)} · {publication.teamType} · equipes por classificação</p>
-        {publication.rows.length > 0 ? (
-          <ScrollCue><Table>
-            <TableHeader><TableRow>
-              <TableHead>Resultado do Siaps</TableHead><TableHead className="text-right">Regular</TableHead><TableHead className="text-right">Suficiente</TableHead>
-              <TableHead className="text-right">Bom</TableHead><TableHead className="text-right">Ótimo</TableHead>
-            </TableRow></TableHeader>
-            <TableBody>{publication.rows.map(row => (
-              <TableRow key={row.dimension}>
-                <TableCell>{dimensionNames[row.dimension]}</TableCell>
-                {[row.regular, row.suficiente, row.bom, row.ótimo].map((value, index) => (
-                  <TableCell key={index} className="text-right tabular-nums">{value === null ? "—" : formatPecNumber.format(value)}</TableCell>
-                ))}
-              </TableRow>
-            ))}</TableBody>
-          </Table></ScrollCue>
-        ) : <p role="status" className="text-sm text-muted-foreground">Nenhuma distribuição municipal importada para este quadrimestre e modalidade.</p>}
-        <a className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4" href={publication.source} target="_blank" rel="noreferrer">
-          Consultar publicação do Siaps <ExternalLink className="size-4" aria-hidden="true" />
-        </a>
-      </CardContent>
-    </Card>
-  );
-}
 
 type ImportFormat = "siaps" | "complements" | "quality-results";
 
@@ -191,6 +154,8 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
   const panel = usePecPanel(scope.team, scope.month, codes);
   const [code, setCode] = useState<LocalCode>("CVAT4");
   const [contribution, setContribution] = useState<Filter>("pending");
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const { team, month } = scope;
   const publication = useQuery({
     queryKey: ["pec-territorial-siaps", team?.cnes, team?.ine, month],
@@ -207,6 +172,13 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
   const cvat2Result = metrics.find(item => item.code === "CVAT2")?.result;
   const cvat3Result = metrics.find(item => item.code === "CVAT3")?.result;
   const cvat4Result = metrics.find(item => item.code === "CVAT4")?.result;
+  const denominator = cvat4Result?.status === "READY" && cvat4Result.unit === "percent" ? cvat4Result.denominator : null;
+  const numerator = cvat4Result?.status === "READY" && cvat4Result.unit === "percent" ? cvat4Result.numerator : null;
+  const quickCounts = {
+    all: denominator,
+    pending: denominator !== null && numerator !== null ? denominator - numerator : null,
+    counted: numerator,
+  } as Record<"all" | "counted" | "pending", number | null>;
   // Perfil RBAC e recurso nominal do PEC na unidade escolhida: sem os dois, o servidor recusa a lista.
   const canNominal = hasPermission(user, "page:lista-nominal") && scope.nominalAllowed;
   const canOpen = (href: string) => canOpenScreen(user, href);
@@ -218,7 +190,6 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
         onRefresh={() => void Promise.all([panel.refetch(), publication.refetch()])} refreshing={panel.isFetching || publication.isFetching} refreshDisabled={!team} />
       <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary underline underline-offset-4 empty:hidden">
-          {canOpen("/vinculo-acompanhamento/acompanhamento") && <Link to={`/vinculo-acompanhamento/acompanhamento?${scope.linkParams}`}>Abrir Acompanhamento por cidadão</Link>}
           {user?.role==="admin" && <Link to="/administracao/importar-dados">Importar dados</Link>}
         </div>
         <GlobalFilters filters={scope.filters} onFilterChange={scope.update} units={scope.units}
@@ -227,102 +198,51 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
         {error && <PecErrorNotice error={error} failedAt={panel.error ? panel.errorUpdatedAt : scope.directory.errorUpdatedAt}
           onRetry={() => void (scope.directory.error ? scope.directory.refetch() : panel.refetch())} retrying={scope.directory.isFetching || panel.isFetching} />}
         {!error && !scope.directory.isPending && !team && <p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Nenhuma eSF ou eAP ativa disponível no PEC.</p>}
-        <Tabs defaultValue="dashboard" className="space-y-4">
-          <TabsList aria-label="Resultado Vínculo e Acompanhamento" className="h-auto flex-wrap justify-start border bg-card">
-            <TabsTrigger value="dashboard" className="max-sm:min-h-11">Painel</TabsTrigger><TabsTrigger value="score" className="max-sm:min-h-11">Escore</TabsTrigger>
-            <TabsTrigger value="percent" className="max-sm:min-h-11">Percentual</TabsTrigger><TabsTrigger value="teams" className="max-sm:min-h-11">Equipes</TabsTrigger>
-          </TabsList>
-          <TabsContent value="dashboard" className="space-y-4">
-          {/* Esqueleto no lugar e na grade dos cartões (IndicatorGrid): a chegada dos dados não empurra as abas. */}
-          {!error && (scope.directory.isPending || (team && panel.isPending)) && <CardGridSkeleton count={6} label="Consultando vínculos e contatos do PEC local…" className="sm:grid-cols-1 md:grid-cols-2" />}
-          {panel.data && <IndicatorGrid onRetry={() => void panel.refetch()} retrying={panel.isFetching} failedAt={panel.dataUpdatedAt || undefined}
-            linkFor={code => canOpen(`/indicador/${code}`) ? `/indicador/${code}?${scope.linkParams}` : null}
-            items={panel.data.indicators.map(metric => ({ code: metric.code, name: INDICATOR_NAMES[metric.code], category: "CVAT",
-              result: metric.history.find(item => item.referenceMonth === month) }))} />}
-          {(cvat3Result?.status === "READY" || cvat4Result?.status === "READY" || score) && (
-            <Card className="shadow-none">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Dimensões do Vínculo e Consolidação SIAPS (NT 30/2025)</CardTitle>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                <div className="rounded-lg bg-muted/60 px-3 py-2">
-                  <p className="text-xs font-semibold text-muted-foreground">Dimensão Cadastro (PEC local · CVAT3)</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
-                    {cvat3Result?.status === "READY" ? `${formatPecNumber.format(cvat3Result.value)}%` : "—"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    CI e CDT atualizados ≤ 24m
-                    {cvat1Result?.status === "READY" && cvat2Result?.status === "READY"
-                      ? ` · CI ${formatPecNumber.format(cvat1Result.value)}% · CDT ${formatPecNumber.format(cvat2Result.value)}%`
-                      : ""}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-muted/60 px-3 py-2">
-                  <p className="text-xs font-semibold text-muted-foreground">Dimensão Acompanhamento (PEC local · CVAT4)</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
-                    {cvat4Result?.status === "READY" ? `${formatPecNumber.format(cvat4Result.value)}%` : "—"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    ≥ 2 contatos nos últimos 12m (≥ 1 assistencial)
-                  </p>
-                </div>
-                <div className="rounded-lg border border-primary/25 bg-accent/50 px-3 py-2">
-                  <p className="text-xs font-semibold text-muted-foreground">Escore consolidado (NT 30/2025 · CVAT6)</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums text-primary">
-                    {score?.status === "READY" ? formatPecValue(score) : "Pendente de complementos"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {score?.status === "READY"
-                      ? (score.evidence?.map(e => `${e.label}: ${formatPecNumber.format(e.value)}`).join(" · ") || "Consolidado na competência.")
-                      : "Requer quadrimestre fechado + IBGE/SCNES, PBF/BPC e avaliações do Meu SUS Digital."}
-                    {score?.status !== "READY" && user?.role === "admin" && (
-                      <> <Link to="/administracao/importar-dados" className="font-medium text-primary underline underline-offset-4">Importar dados</Link></>
-                    )}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        {team && !canNominal && <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
-          A lista nominal não está liberada para o seu perfil.</p>}
-        {team && canNominal && <Card className="shadow-none">
-          <CardHeader><CardTitle>Acompanhamento nominal</CardTitle></CardHeader>
-          <CardContent className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto]">
-            <div className="grid min-w-0 gap-1">
-              <Label htmlFor="territorial-nominal-criterion">Critério</Label>
-              <Select value={code} onValueChange={value => { const next = CVAT_NOMINAL_CODES.find(item => item === value); if (next) setCode(next); }}>
-                <SelectTrigger id="territorial-nominal-criterion" className="w-full min-w-0 max-sm:min-h-11 [&>span]:min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
+        <div className="space-y-3">
+
+          {/* Esqueleto no lugar dos cartões: a chegada dos dados não empurra as abas. */}
+          {!error && (scope.directory.isPending || (team && panel.isPending)) && <CardGridSkeleton count={4} label="Consultando vínculos e contatos do PEC local…" className="sm:grid-cols-2 xl:grid-cols-4" />}
+          {panel.data && <CvatIndicatorRow items={(["CVAT1", "CVAT2", "CVAT3", "CVAT4"] as const).map(item => ({
+            code: item,
+            result: metrics.find(metric => metric.code === item)?.result,
+            href: canOpen(`/indicador/${item}`) ? `/indicador/${item}?${scope.linkParams}` : null,
+          }))} />}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PracticeLegend />
+            <div className="flex items-center gap-2">
+              <label htmlFor="territorial-criterion" className="text-xs font-medium text-muted-foreground">Critério da lista</label>
+              <Select value={code} onValueChange={value => { const next = CVAT_NOMINAL_CODES.find(item => item === value); if (next) { setCode(next); setPage(1); } }}>
+                <SelectTrigger id="territorial-criterion" className="h-9 w-[15rem] max-sm:min-h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>{CVAT_NOMINAL_CODES.map(item => <SelectItem key={item} value={item}>{item} · {INDICATOR_NAMES[item]}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="grid min-w-0 gap-1">
-              <Label htmlFor="territorial-nominal-status">Situação</Label>
-              <Select value={contribution} onValueChange={value => { if (value === "pending" || value === "counted" || value === "all") setContribution(value); }}>
-                <SelectTrigger id="territorial-nominal-status" className="w-full min-w-0 max-sm:min-h-11"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pending">Pendentes</SelectItem>
-                  <SelectItem value="counted">Critério atendido</SelectItem>
-                  <SelectItem value="all">Todos</SelectItem>
-                </SelectContent>
-              </Select>
+          </div>
+          <QuickSummary result={selected} teamLabel={team?.name} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <NominalQuickFilters value={contribution} onChange={next => { setContribution(next); setPage(1); }} counts={quickCounts} />
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              {selected?.status === "READY" && <span className="tabular-nums">Atendidos: {formatPecNumber.format(selected.numerator)} / {formatPecNumber.format(selected.denominator)}</span>}
+              {canOpen("/vinculo-acompanhamento/acompanhamento") && <Link to={`/vinculo-acompanhamento/acompanhamento?${scope.linkParams}`} className="font-medium text-primary underline underline-offset-4">Abrir Acompanhamento por cidadão</Link>}
+              {canOpen("/vinculo-acompanhamento/cadastro-individual") && <Link to={`/vinculo-acompanhamento/cadastro-individual?${scope.linkParams}`} className="font-medium text-primary underline underline-offset-4">Cadastro individual</Link>}
             </div>
-            {selected?.status === "READY" && (
-              <span className="rounded-md bg-muted px-2.5 py-2 text-xs font-medium text-foreground tabular-nums">
-                Atendidos: {formatPecNumber.format(selected.numerator)} / {formatPecNumber.format(selected.denominator)}
-                {selected.unit === "percent" ? ` (${formatPecNumber.format(selected.value)}%)` : ""}
-              </span>
-            )}
-            {canOpen("/vinculo-acompanhamento/cadastro-individual") && <Button asChild variant="ghost" size="sm" className="justify-self-start max-sm:min-h-11"><Link to={`/vinculo-acompanhamento/cadastro-individual?${scope.linkParams}`}>Cadastro individual</Link></Button>}
-          </CardContent>
-        </Card>}
-        {team && canNominal && selected?.status === "READY" && <NominalTable key={`${scope.linkParams}/${code}/${contribution}`}
-          team={team} month={month} code={code} contribution={contribution === "all" ? undefined : contribution}
-          summary={selected.unit === "percent" ? { numerator: selected.numerator, denominator: selected.denominator, value: selected.value } : { numerator: selected.numerator, denominator: selected.denominator }} />}
-        {canNominal && selected && selected.status !== "READY" && <p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">{selected.reason}</p>}
-        {publication.error && <PecErrorNotice error={publication.error} title="Classificação pública do município indisponível."
-          failedAt={publication.errorUpdatedAt} staleData={Boolean(publication.data)} onRetry={() => void publication.refetch()} retrying={publication.isFetching} />}
-        {publication.data && <PublicDistribution publication={publication.data} />}
-          </TabsContent>
+          </div>
+          {team && !canNominal && <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+            A lista nominal não está liberada para o seu perfil.</p>}
+          {team && canNominal && <NominalCompactTable team={team} month={month} code={code} contribution={contribution === "all" ? undefined : contribution}
+            page={page} onPageChange={setPage} search={search} onSearch={setSearch} />}
+          {canNominal && selected && selected.status !== "READY" && <p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">{selected.reason}</p>}
+          {publication.error && <PecErrorNotice error={publication.error} title="Classificação pública do município indisponível."
+            failedAt={publication.errorUpdatedAt} staleData={Boolean(publication.data)} onRetry={() => void publication.refetch()} retrying={publication.isFetching} />}
+          <TerritoryClassification publication={publication.data} cadastro={cvat3Result} acompanhamento={cvat4Result} score={score} />
+        </div>
+        <details className="rounded-xl border bg-card">
+          <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-primary">Detalhes por escore, percentual e equipes</summary>
+          <Tabs defaultValue="score" className="space-y-3 border-t p-3">
+            <TabsList aria-label="Detalhes do resultado de vínculo e acompanhamento" className="h-auto flex-wrap justify-start border bg-card">
+              <TabsTrigger value="score" className="max-sm:min-h-11">Escore</TabsTrigger>
+              <TabsTrigger value="percent" className="max-sm:min-h-11">Percentual</TabsTrigger>
+              <TabsTrigger value="teams" className="max-sm:min-h-11">Equipes</TabsTrigger>
+            </TabsList>
           <TabsContent value="score">
             <Card className="shadow-none"><CardHeader><CardTitle>Escore consolidado</CardTitle></CardHeader>
               <CardContent className="space-y-3">
@@ -355,7 +275,8 @@ export function PecTerritorialPage({feedback=false}: {feedback?:boolean}) {
             })}</TableBody>
           </Table></ScrollCue></Card></TabsContent>
           <TabsContent value="teams">{team && <TeamResults scope={scope} />}</TabsContent>
-        </Tabs>
+          </Tabs>
+        </details>
       </div>
     </div>
   );
