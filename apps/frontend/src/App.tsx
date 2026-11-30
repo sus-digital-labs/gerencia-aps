@@ -81,6 +81,15 @@ export default function App() {
                 <Route path="indicadores-aps/indicadores-esb/:topic" element={<RequireScreen><FeedbackTopicPage group="dental" /></RequireScreen>} />
                 <Route path="indicadores-aps/resultado-municipal" element={<RequireScreen><FeedbackQualityPage /></RequireScreen>} />
                 <Route path="indicadores-aps/resumo-financeiro" element={<RequireScreen><FinancialSummaryPage /></RequireScreen>} />
+                {/* Espelho dos endereços do SOS Feedback: os cartões de tema apontam para /feedback/indicadores-aps/*. */}
+                <Route path="feedback/indicadores-aps/esf-eap" element={<RequireScreen><FeedbackModalityPage group="primary" /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/esf-eap/:topic" element={<RequireScreen><FeedbackTopicPage group="primary" /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/emulti" element={<RequireScreen><FeedbackModalityPage group="multi" /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/emulti/:topic" element={<RequireScreen><FeedbackTopicPage group="multi" /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/indicadores-esb" element={<RequireScreen><FeedbackModalityPage group="dental" /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/indicadores-esb/:topic" element={<RequireScreen><FeedbackTopicPage group="dental" /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/resultado-municipal" element={<RequireScreen><FeedbackQualityPage /></RequireScreen>} />
+                <Route path="feedback/indicadores-aps/resumo-financeiro" element={<RequireScreen><FinancialSummaryPage /></RequireScreen>} />
                 <Route path="saude-bucal/gestantes" element={<RequireScreen><OralHealthPregnantPage /></RequireScreen>} />
                 <Route path={indicatorDivergencePagePath} element={<RequireScreen><IndicatorDivergencesPage /></RequireScreen>} />
                 <Route path="administracao/ultimas-visualizacoes" element={<RequireScreen><FeedbackAdminPage view="audit" /></RequireScreen>} />

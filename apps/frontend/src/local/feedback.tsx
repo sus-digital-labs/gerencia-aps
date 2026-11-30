@@ -105,6 +105,11 @@ const feedbackModules: Module[] = [
     { title: "CEO", href: ceoPagePath, icon: Stethoscope },
     { title: "Produção odontológica", href: "/relatorios/producao", cardIcon: listIcon },
   ], gap: "LRPD e SESB dependem de fontes e regras assistenciais próprias." },
+  { slug: "saude-mulher", sidebarHref: "/saude-mulher", title: "Saúde da Mulher", note: "Pré-natal, gestação, puerpério e prevenção do câncer", icon: HeartHandshake, shortcuts: [
+    { title: "Painel da Saúde da Mulher", href: "/saude-mulher", icon: HeartHandshake },
+    { title: "Gestação e puerpério (C3)", href: "/indicador/C3", icon: HeartPulse },
+    { title: "Prevenção do câncer (C7)", href: "/indicador/C7", icon: ShieldCheck },
+  ] },
   { slug: "relatorio-atendimentos", sidebarHref: "/relatorios", title: "Relatório atendimentos", note: "Atendimentos por profissional e turno no período", icon: ClipboardList, cardIcon: listIcon },
   { slug: "envio-app", sidebarHref: "/acs", title: "Envio APP ACS PEC", note: "Última visita de cada ACS/TACS registrada no PEC", icon: Wifi, cardIcon: envioAppIcon },
   { slug: "imunizacao", sidebarHref: "/relatorios", title: "Imunização", note: "Doses aplicadas, campanha da gripe e produção de vacinação", icon: Syringe, shortcuts: [
@@ -370,7 +375,7 @@ const moduleCards=feedbackModules.map(item=>({ ...item,href:`/feedback/${item.sl
 const moduleSections: { title: string; tone: FeedbackTone; slugs: string[] }[] = [
   { title: "Cadastro e vínculo", tone: "green", slugs: ["vinculo-acompanhamento", "gestao-cadastros", "visitas-domiciliares", "bolsa-familia", "envio-app"] },
   { title: "Produção e relatórios", tone: "blue", slugs: ["indicadores-aps", "relatorio-atendimentos", "producao", "bpa-e-raas", "upa", "caps"] },
-  { title: "Programas e vigilância", tone: "red", slugs: ["saude-bucal", "imunizacao", "risco-cardiovascular", "aedes-aegypti", "tria", "iaf", "pse"] },
+  { title: "Programas e vigilância", tone: "red", slugs: ["saude-bucal", "saude-mulher", "imunizacao", "risco-cardiovascular", "aedes-aegypti", "tria", "iaf", "pse"] },
   { title: "Gestão e administração", tone: "yellow", slugs: ["administracao", "profissionais-pec-cnes", "oficinas-treinamentos"] },
 ];
 
