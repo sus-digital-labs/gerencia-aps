@@ -90,7 +90,13 @@ const feedbackModules: Module[] = [
     { title: "Divergência Dados Indicadores", href: indicatorDivergencePagePath, cardIcon: apsDivergenciaIcon },
   ], gap: "Divergências com o Siaps exigem conciliação com a publicação da competência." },
   { slug: "gestao-cadastros", sidebarHref: "/qualidade", title: "Gestão cadastros", note: "Qualidade dos cadastros, território e famílias", icon: Users, cardIcon: gestaoCadastrosIcon, shortcuts: [
-    { title: "Qualidade de dados", href: "/qualidade", icon: ClipboardCheck },
+    { title: "Cidadão", href: "/qualidade?aba=search", icon: Users },
+    { title: "Cidadãos sem equipe", href: "/qualidade?aba=no-team", icon: ShieldAlert },
+    { title: "Busca Ativa Cadastro", href: "/qualidade?aba=last-attendance", icon: ClipboardCheck },
+    { title: "Cidadãos duplicados", href: "/qualidade?aba=duplicates", icon: Users },
+    { title: "Cadastros sem CPF", href: "/qualidade?aba=missing-cpf", icon: Contact },
+    { title: "Calculadora de pessoas", href: "/qualidade?aba=age-calculator", icon: ChartNoAxesCombined },
+    { title: "Óbitos", href: "/qualidade?aba=deaths", icon: History },
     { title: "Território e famílias", href: "/territorio", icon: MapPin },
   ] },
   { slug: "visitas-domiciliares", sidebarHref: "/acs", title: "Visitas domiciliares", note: "Visitas dos agentes comunitários (ACS)", icon: Home, cardIcon: visitasDomiciliaresIcon, shortcuts: [
@@ -161,7 +167,10 @@ export function feedbackSidebarHref(pathname: string) {
   if (path==="/feedback") return path;
   const slug=parts[1]==="feedback" ? parts[2] : parts[1];
   const module=feedbackModules.find(item=>item.slug===slug)
-    ?? feedbackModules.find(item=>item.shortcuts?.some(link=>link.href.split("?")[0]===path));
+    ?? feedbackModules.find(item=>item.shortcuts?.some(link => {
+      const base = link.href.split("?")[0];
+      return path === base || path.startsWith(`${base}/`);
+    }));
   return module?.sidebarHref;
 }
 
@@ -197,9 +206,13 @@ export function feedbackIconFor(pathname: string): LucideIcon {
   const path = pathname.replace(/\/+$/, "");
   const parts = path.split("/");
   const slug = parts[1] === "feedback" ? parts[2] : parts[1];
-  const shortcut = feedbackModules.flatMap(item => item.shortcuts ?? []).find(link => link.href.split("?")[0] === path && link.icon);
+  const matches = (href: string) => {
+    const base = href.split("?")[0];
+    return path === base || path.startsWith(`${base}/`);
+  };
+  const shortcut = feedbackModules.flatMap(item => item.shortcuts ?? []).find(link => matches(link.href) && link.icon);
   return shortcut?.icon ?? feedbackModules.find(item => item.slug === slug)?.icon
-    ?? feedbackModules.find(item => item.shortcuts?.some(link => link.href.split("?")[0] === path))?.icon ?? ClipboardList;
+    ?? feedbackModules.find(item => item.shortcuts?.some(link => matches(link.href)))?.icon ?? ClipboardList;
 }
 
 /** Rótulo do link de volta a partir do caminho do módulo: "Voltar para Saúde Bucal". */
@@ -340,16 +353,17 @@ const cardShellClass = "group relative flex min-h-14 flex-col justify-center gap
 const cardLinkClass = "flex w-full items-center gap-3 text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none sm:flex-col sm:justify-center sm:gap-3.5 sm:text-center";
 const iconBoxClass = "flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--feedback-tone-soft,var(--accent))] text-[color:var(--feedback-tone,var(--primary))] transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:size-16";
 
-export type CardEntry = Shortcut & { note?: string };
-type FeedbackTone = "green" | "blue" | "red" | "yellow";
+export type FeedbackTone = "green" | "blue" | "red" | "yellow";
+export type CardEntry = Shortcut & { note?: string; tone?: FeedbackTone };
 
 export function FeedbackCardList({ cards, scope, tone }: { cards: CardEntry[]; scope: URLSearchParams; tone?: FeedbackTone }) {
   const id = useId();
   const withNotes = cards.some(card => card.note);
-  return <ul className={cn("grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 xl:grid-cols-4", !withNotes && "sm:auto-rows-fr", tone && `feedback-tone-${tone}`)}>
-    {cards.map(({ href, title, icon: Icon = FileText, cardIcon, note }, index) => {
+  return <ul className={cn("grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 xl:grid-cols-4", !withNotes && "sm:auto-rows-fr")}>
+    {cards.map(({ href, title, icon: Icon = FileText, cardIcon, note, tone: cardSpecificTone }, index) => {
       const noteId = note ? `${id}-${index}` : undefined;
-      return <li key={href} className={cn(cardShellClass, withNotes ? "sm:h-60" : "sm:h-full sm:min-h-[12rem]")}>
+      const cardTone = cardSpecificTone ?? tone;
+      return <li key={href} className={cn(cardShellClass, cardTone && `feedback-tone-${cardTone}`, withNotes ? "sm:h-60" : "sm:h-full sm:min-h-[12rem]")}>
         <Link to={feedbackScopedHref(href, scope)} aria-describedby={noteId}
           className={cn(cardLinkClass, withNotes ? "sm:h-32" : "sm:h-full")}>
           <span aria-hidden="true" className={iconBoxClass}>
@@ -365,13 +379,11 @@ export function FeedbackCardList({ cards, scope, tone }: { cards: CardEntry[]; s
   </ul>;
 }
 
-function FeedbackCards({ cards, label, scope, tone }: { cards: Shortcut[]; label: string; scope: URLSearchParams; tone?: FeedbackTone }) {
+function FeedbackCards({ cards, label, scope, tone }: { cards: CardEntry[]; label: string; scope: URLSearchParams; tone?: FeedbackTone }) {
   return <nav aria-label={label}><FeedbackCardList cards={cards} scope={scope} tone={tone} /></nav>;
 }
 
-const moduleCards=feedbackModules.map(item=>({ ...item,href:`/feedback/${item.slug}` }));
-
-/** Os 21 módulos em quatro grupos de trabalho, na ordem em que aparecem no Feedback; cada grupo com um tom da faixa SB360. */
+/** Os 21 módulos em quatro tons da faixa SB360 aplicados diretamente por cartão, sem dividir a grade em grupos. */
 const moduleSections: { title: string; tone: FeedbackTone; slugs: string[] }[] = [
   { title: "Cadastro e vínculo", tone: "green", slugs: ["vinculo-acompanhamento", "gestao-cadastros", "visitas-domiciliares", "bolsa-familia", "envio-app"] },
   { title: "Produção e relatórios", tone: "blue", slugs: ["indicadores-aps", "relatorio-atendimentos", "producao", "bpa-e-raas", "upa", "caps"] },
@@ -379,22 +391,14 @@ const moduleSections: { title: string; tone: FeedbackTone; slugs: string[] }[] =
   { title: "Gestão e administração", tone: "yellow", slugs: ["administracao", "profissionais-pec-cnes", "oficinas-treinamentos"] },
 ];
 
-/** As páginas de um módulo herdam o tom do grupo dele, para o cartão e a página falarem a mesma cor. */
+/** As páginas de um módulo herdam o tom dele, para o cartão e a página falarem a mesma cor. */
 const moduleTone = (slug: string) => moduleSections.find(section => section.slugs.includes(slug))?.tone;
 
-function FeedbackModuleSections({ modules, scope }: { modules: typeof moduleCards; scope: URLSearchParams }) {
-  const id = useId();
-  return <nav aria-label="Módulos Feedback" className="space-y-8">
-    {moduleSections.map((section, index) => {
-      const cards = section.slugs.flatMap(slug => modules.filter(item => item.slug === slug));
-      if (!cards.length) return null;
-      return <section key={section.title} aria-labelledby={`${id}-${index}`} className="space-y-3">
-        <h2 id={`${id}-${index}`} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{section.title}</h2>
-        <FeedbackCardList cards={cards} scope={scope} tone={section.tone} />
-      </section>;
-    })}
-  </nav>;
-}
+const moduleCards: CardEntry[] = feedbackModules.map(item => ({
+  ...item,
+  href: `/feedback/${item.slug}`,
+  tone: moduleTone(item.slug),
+}));
 
 // Cada atalho segue a regra da tela de destino (canOpenScreen), a mesma que o servidor aplica às rotas de dados dela.
 // O cartão de Administração também aparece a quem tem só uma das permissões administrativas.
@@ -412,7 +416,7 @@ export function FeedbackPage() {
     ? administrationPermissions.some(key => permissionSet.has(key))
     : permissionSet.has(`module:${moduleSlug}`)));
   // Cartões que abrem direto uma consulta (ex.: TRIA) seguem também a regra dessa tela, como contas locais sem PEC.
-  const visibleModules = moduleCards.filter(item => allowsModule(item.slug) && canOpenScreen(user, item.href));
+  const visibleModules = moduleCards.filter(item => allowsModule(item.href.replace("/feedback/", "")) && canOpenScreen(user, item.href));
   const module = feedbackModules.find(item => item.slug === slug);
   if (slug && (!module || (user && !allowsModule(module.slug)))) {
     return <Navigate to={feedbackScopedHref("/feedback", scope)} replace />;
@@ -430,7 +434,7 @@ export function FeedbackPage() {
         {module ? <>
           {visibleShortcuts && <FeedbackCards cards={visibleShortcuts} label={`Páginas de ${module.title}`} scope={scope} tone={moduleTone(module.slug)} />}
           {module.gap && <Card className="border-border shadow-none"><CardContent className="pt-6 text-sm text-muted-foreground">{module.gap}</CardContent></Card>}
-        </> : <FeedbackModuleSections modules={visibleModules} scope={scope} />}
+        </> : <FeedbackCards cards={visibleModules} label="Módulos Feedback" scope={scope} />}
       </div>
     </section>
   );
