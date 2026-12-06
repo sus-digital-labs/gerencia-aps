@@ -36,14 +36,14 @@ image_id=$(docker image inspect "$image" --format '{{.Id}}') ||
   die 'Disponibilize a imagem node:24-bookworm-slim no Docker local.'
 image_repo_digest=$(docker image inspect "$image" --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}')
 
-# Disco de trabalho (ADATA SU650, ordem do titular, política 4.6.0): o app compilado, os artefatos /app/dist,
+# Disco de trabalho (ADATA SU650, política 4.7.0): o app compilado, os artefatos /app/dist,
 # os manifestos e o cache de build ficam em volumes do Docker gravados num diretório do ADATA; nada vai para o Kingston.
-scratch_uuid=49262ed4-62b2-4b9e-a885-c71ab6074224
-# Montagem permanente do /etc/fstab (o caminho /run/media/anton/adata01 do desktop não sobe no boot).
-scratch_mount=${SUS_ADATA_MOUNT:-/srv/storage/adata-01}
+scratch_uuid=0ad57764-6cdb-47c2-8c90-b21bf74164d3
+# Montagem permanente do /etc/fstab (o caminho /run/media/anton/adata02 do desktop não sobe no boot).
+scratch_mount=${SUS_ADATA_MOUNT:-/srv/storage/adata-02}
 scratch_root="$scratch_mount/dm-scratch/$project_name"
 [[ $(findmnt -no UUID,OPTIONS --mountpoint "$scratch_mount" 2>/dev/null) =~ ^$scratch_uuid\ rw, ]] ||
-  die 'Monte o ADATA (adata01) em /srv/storage/adata-01 com leitura e escrita antes de instalar.'
+  die 'Monte o ADATA (adata02) em /srv/storage/adata-02 com leitura e escrita antes de instalar.'
 # Só cria e ajusta o diretório deste projeto; o dm-scratch é compartilhado com outras sessões.
 mkdir -p -- "$scratch_root" "$scratch_root/manifests" && chmod 0755 -- "$scratch_root" "$scratch_root/manifests"
 
@@ -58,6 +58,11 @@ scratch_volume() {
 scratch_remove() {
   local name=$1 device
   [[ $name =~ ^$project_name-(release-[0-9a-f]{20}|artifact-[0-9a-f]{20}|build-cache-[0-9]+)$ ]] || return 1
+  # Include stopped containers: an older release may still be a valid rollback mount.
+  if [[ -n $(docker ps -aq --filter "volume=$name") ]]; then
+    printf 'Volume %s retained: a container still references it.\n' "$name" >&2
+    return 1
+  fi
   device=$(docker volume inspect "$name" --format '{{index .Options "device"}}' 2>/dev/null || :)
   docker volume rm "$name" >/dev/null || return 1
   if [[ $device == "$scratch_root/$name" && -d $device ]]; then
