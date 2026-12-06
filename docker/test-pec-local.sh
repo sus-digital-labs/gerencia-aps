@@ -3,8 +3,22 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 [[ -z ${DOCKER_HOST:-} && $(docker context show) == default ]]
-runtime=${SUS_ANALYTICS_DEPS_VOLUME:-$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app"}}{{.Name}}{{end}}{{end}}' sus-analytics-web-anton254-app-1)}
-docker volume inspect "$runtime" >/dev/null
+[[ -z ${SUS_QA_BROWSER_FOCUS:-} || $SUS_QA_BROWSER_FOCUS == nominal-freshness ]] ||
+  { echo "SUS_QA_BROWSER_FOCUS must be nominal-freshness." >&2; exit 1; }
+deps_mount=()
+if [[ -n ${SUS_ANALYTICS_DEPS_BIND:-} ]]; then
+  # Reuse an existing checkout cache read-only when the deployed release has a different lockfile.
+  [[ $(realpath -e -- "$SUS_ANALYTICS_DEPS_BIND") == "$PWD" &&
+    -f $SUS_ANALYTICS_DEPS_BIND/node_modules/.pnpm/lock.yaml ]] ||
+    { echo "SUS_ANALYTICS_DEPS_BIND must point to this checkout with installed dependencies." >&2; exit 1; }
+  cmp -s pnpm-lock.yaml "$SUS_ANALYTICS_DEPS_BIND/node_modules/.pnpm/lock.yaml" ||
+    { echo "The checkout dependency cache differs from pnpm-lock.yaml." >&2; exit 1; }
+  deps_mount=(--mount "type=bind,source=$SUS_ANALYTICS_DEPS_BIND,target=/deps,readonly")
+else
+  runtime=${SUS_ANALYTICS_DEPS_VOLUME:-$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app"}}{{.Name}}{{end}}{{end}}' sus-analytics-web-anton254-app-1)}
+  docker volume inspect "$runtime" >/dev/null
+  deps_mount=(--mount "type=volume,source=$runtime,target=/deps,readonly")
+fi
 available=$(df -B1 --output=avail / | tail -1)
 release_mount=()
 release_mode=none
@@ -77,7 +91,8 @@ git ls-files -z --cached --others --exclude-standard -- package.json pnpm-lock.y
   sort -zu | tar --null -T - -cf - |
   docker run --rm -i --pull never --name "$job-app" --network "$job" --cpus 2 --memory 3g --shm-size 256m \
     --log-driver local --log-opt max-size=2m --log-opt max-file=2 -e "SUS_QA_RELEASE_MODE=$release_mode" \
-    --mount "type=volume,source=$runtime,target=/deps,readonly" "${release_mount[@]}" \
+    -e "SUS_QA_BROWSER_FOCUS=${SUS_QA_BROWSER_FOCUS:-}" \
+    "${deps_mount[@]}" "${release_mount[@]}" \
     --tmpfs /work:exec,size=2300m --tmpfs /run/secrets --tmpfs /run/b360 --tmpfs /run/acs-state -w /work \
     "${shots_mount[@]}" -e "SUS_QA_SHOTS=${SUS_QA_SHOTS:-0}" -e "SUS_QA_SHOTS_FULL=${SUS_QA_SHOTS_FULL:-0}" \
     -e "SUS_FIXTURE_PEC_PASSWORD=$fixture_password" -e "SUS_TEST_PG96_URL=postgres://postgres:${fixture_password}@fixture-pec:5432/pg96_test" \
@@ -90,8 +105,10 @@ git ls-files -z --cached --others --exclude-standard -- package.json pnpm-lock.y
       find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum
       mkdir node_modules
       for dep in /deps/node_modules/* /deps/node_modules/.bin; do ln -s "$dep" node_modules/; done
-      ./node_modules/.bin/tsc -p docker/tsconfig.pec-local.json --incremental false
-      ./node_modules/.bin/vitest run
+      if test -z "$SUS_QA_BROWSER_FOCUS"; then
+        ./node_modules/.bin/tsc -p docker/tsconfig.pec-local.json --incremental false
+        ./node_modules/.bin/vitest run
+      fi
       ./node_modules/.bin/vite build --config docker/vite.pec-local.ts
       ./node_modules/.bin/esbuild apps/backend/local/index.ts --bundle --packages=external --platform=node --format=esm --outfile=dist/pec-local.js
       node docker/qa/pec-local.mjs

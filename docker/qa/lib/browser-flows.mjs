@@ -4,6 +4,41 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, unlinkSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
+export async function browserNominalFreshnessFlow(ctx, login = false) {
+  const { email, password, primary, until, evaluate, see, open, click } = ctx;
+  if (login) {
+    await open("/login");
+    await see("Use seu e-mail e senha");
+    await evaluate(`(() => {
+      const form = document.querySelector('form');
+      form.email.value = ${JSON.stringify(email)};
+      form.password.value = ${JSON.stringify(password)};
+      form.requestSubmit();
+    })()`);
+    await see("Dashboard");
+  }
+  await open(`/vinculos?${primary}&competencia=2025-10`);
+  await see("Acompanhamento nominal");
+  await until("Tabela nominal e ação de detalhe", () => evaluate(`Boolean(
+    document.querySelector('main table[aria-label="Acompanhamento nominal do vínculo"]') &&
+    document.querySelector('main button[aria-label^="Ver detalhes de "]')
+  )`));
+  await click('main button[aria-label^="Ver detalhes de "]');
+  await until("Detalhe nominal aberto", () => evaluate(`Boolean(document.querySelector('[role="dialog"]'))`));
+  await see("Cadastro individual:");
+  await see("Cadastro domiciliar:");
+  await see("Contatos nos últimos 12 meses:");
+  await click('[role="dialog"] button', "Close");
+  await until("Detalhe nominal fechado", () => evaluate(`!document.querySelector('[role="dialog"]')`));
+  await click('header [data-part="pec-freshness"]');
+  await see("Indicadores, visitas e relatórios usam o processamento do PEC");
+  await see("O processamento está");
+  await see("Interrompido");
+  await see("na etapa “Carga dos cadastros”");
+  await see("Última rodada completa: 30/10/2025 às 00:21");
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+}
+
 export async function browserFlows(ctx) {
   const { origin, email, password, primary, dental, until, request, headers, api, nurseEmail, nursePassword, dentalPassword, sameUnitEmail, resetPassword, command, evaluate, see, open, click, labelledControl, activateControl, activateTab } = ctx;
   await open("/login");
@@ -118,7 +153,14 @@ export async function browserFlows(ctx) {
   await until("Doca fechada devolve a largura da página", () => evaluate("getComputedStyle(document.documentElement).getPropertyValue('--deda-dock-w').trim() === '0px'"));
   console.log("PASS Chromium: doca Deda IA, ações rápidas, notas, tarefas, Correções com barra do Café, Suporte, Meus relatos e fila da gestão");
   await open(`/feedback?${primary}&competencia=2025-10`);
-  await until("21 cartões do Feedback", () => evaluate("document.querySelectorAll('[aria-label=\"Módulos Feedback\"] a').length === 21"));
+  await until("22 cartões do Feedback", () => evaluate("document.querySelectorAll('[aria-label=\"Módulos Feedback\"] a').length === 22"))
+    .catch(async error => {
+      const state = await evaluate(`({path: location.pathname,
+        nav: Boolean(document.querySelector('[aria-label="Módulos Feedback"]')),
+        cards: document.querySelectorAll('[aria-label="Módulos Feedback"] a').length,
+        appError: Boolean(document.querySelector('main [role="alert"]'))})`);
+      throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+    });
   assert.equal(await evaluate(`[...document.querySelectorAll('[aria-label="Módulos Feedback"] a')].every(a=>a.origin===location.origin)
     && !document.querySelector('aside nav a[href^="/feedback/"]')`),true);
   // Fonte oficial Open Sans (variável, empacotada no build) carregada e aplicada pelo token --sb360-font.
@@ -151,7 +193,7 @@ export async function browserFlows(ctx) {
     const cards = [...document.querySelectorAll('[aria-label="Módulos Feedback"] a')];
     const rects = cards.map(c => c.getBoundingClientRect());
     const w0 = rects[0]?.width ?? 0, h0 = rects[0]?.height ?? 0;
-    const cardsUniform = rects.length === 21 && w0 > 0 && h0 > 0 && rects.every(r => Math.abs(r.width - w0) <= 1 && Math.abs(r.height - h0) <= 1);
+    const cardsUniform = rects.length === 22 && w0 > 0 && h0 > 0 && rects.every(r => Math.abs(r.width - w0) <= 1 && Math.abs(r.height - h0) <= 1);
     const icons = cards.map(c => {
       const el = [...c.querySelectorAll('span')].find(s => getComputedStyle(s).maskImage.startsWith('url(')) || c.querySelector('svg');
       return el ? el.getBoundingClientRect() : null;
@@ -325,7 +367,16 @@ export async function browserFlows(ctx) {
   await until("Cadastro individual filtrado pela microárea",()=>evaluate("document.querySelector('main input[pattern]')?.value==='01'"));
   await open(`/vinculo-acompanhamento/resultado?${primary}&competencia=2025-10`);
   await see("Resultado Vínculo e Acompanhamento");
-  await activateTab("Escore");
+  await click('main details > summary', "Detalhes por escore, percentual e equipes");
+  await activateTab("Escore").catch(async error => {
+    const state = await evaluate(`({path: location.pathname,
+      detailsOpen: [...document.querySelectorAll('main details')].find(item =>
+        item.querySelector('summary')?.textContent.trim() === 'Detalhes por escore, percentual e equipes')?.open ?? null,
+      tabs: [...document.querySelectorAll('main [role="tab"]')].map(item => ({
+        label: item.textContent.trim(), visible: item.getClientRects().length > 0,
+        selected: item.getAttribute('aria-selected')}))})`);
+    throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+  });
   await see("Escore consolidado");
   await activateTab("Percentual");
   await see("Denominador");
@@ -395,30 +446,7 @@ export async function browserFlows(ctx) {
   await see("Detalhe do Indicador CVAT4");
   await click('[role="tab"]', "Lista nominal");
   await see("Registro sintético 03");
-  await open(`/vinculos?${primary}&competencia=2025-10`);
-  await see("Contribuições nominais");
-  await see("Nascimento / Idade");
-  await see("Eixo A · Vínculo / Cadastro");
-  await see("Eixo B · Linhas de Cuidado (C2–C7)");
-  await see("Acompanhamento / Motivo");
-  await see("Exportar CSV");
-  // Detalhe abaixo da linha: critérios, cadastros e contatos com ícone e palavra para cada situação.
-  await click("button", "Ver detalhes");
-  await see("CRITÉRIOS DO CVAT");
-  await see("CONTATOS NOS ÚLTIMOS 12 MESES");
-  await see("Visita domiciliar do ACS");
-  assert.equal(await evaluate(`document.querySelector('[data-part="cvat-row-detail"] svg') !== null`), true);
-  assert.equal(await evaluate(`document.querySelector('button[aria-expanded="true"][aria-controls^="cvat-detail-"]') !== null`), true);
-  await click("button", "Ocultar");
-  await until("Detalhe recolhido", () => evaluate(`!document.querySelector('[data-part="cvat-row-detail"]')`));
-  // Atualidade no cabeçalho: abre com clique (toque no celular) e explica o atraso do processamento.
-  await click('header [data-part="pec-freshness"]');
-  await see("Indicadores, visitas e relatórios usam o processamento do PEC");
-  await see("O processamento está");
-  await see("Interrompido");
-  await see("na etapa “Carga dos cadastros”");
-  await see("Última rodada completa: 30/10/2025 às 00:21");
-  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await browserNominalFreshnessFlow(ctx);
   for (const removedRoute of ["/nominais", "/nominal"]) {
     await open(removedRoute);
     await see("Tela não encontrada");

@@ -4,7 +4,7 @@ import { request as httpRequest } from "node:http";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { buildOperatorVerifier } from "../../apps/backend/local/operator-auth.ts";
-import { browserFlows } from "./lib/browser-flows.mjs";
+import { browserFlows, browserNominalFreshnessFlow } from "./lib/browser-flows.mjs";
 import { careC2C7Checks, dedaModelRuntimeChecks } from "./lib/care-c2-c7.mjs";
 import { openChromium } from "./lib/chromium.mjs";
 import { progressiveChecks } from "./lib/progressive.mjs";
@@ -57,6 +57,13 @@ try {
     assert.equal(response.headers.get("cache-control"), "no-store");
     return response.json();
   }
+
+  if (process.env.SUS_QA_BROWSER_FOCUS === "nominal-freshness") {
+    const cdp = await openChromium();
+    ({ browser, socket } = cdp);
+    await browserNominalFreshnessFlow({ ...cdp, email, password, primary, until }, true);
+    console.log("PASS Chromium focado: acompanhamento nominal, fechamento do detalhe e selo de atualidade");
+  } else {
 
   const nurseEmail = "enfermeira@example.test";
   let nursePassword = randomBytes(24).toString("hex");
@@ -997,6 +1004,7 @@ try {
   assert.equal(persistedNurse.status, 204);
   console.log("PASS persistência da conta de enfermagem após reinício");
   console.log("PASS SAW-01 origem indisponível: liveness 200, readiness e diretório 503");
+  }
 } finally {
   socket?.close();
   browser?.kill();
