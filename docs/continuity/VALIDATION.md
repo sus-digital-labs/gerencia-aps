@@ -1,5 +1,12 @@
 # Validação da entrega local
 
+## QA focado e transição em 06/12/2026
+
+- O destino escolhido para a transição é este `sus-analytics-web`. A matriz da sessão Gerencia APS, SHA-256 `69adee004426bb15a991ad4a07bb0f58c4df260e5dd3857fee160fbf6b4210b9`, classifica 191 entradas WIP retidas na origem. A agenda local de visitas e a revisão/publicação/reversão da malha territorial não têm equivalência demonstrada aqui; a decisão de migrar ou aposentar essas funções está pendente. Não houve corte do serviço, proxy ou autoinicialização da Gerência.
+- `SUS_QA_BROWSER_FOCUS=nominal-freshness` foi admitido pelo `dm-storage` no ADATA-02. Snapshot dos arquivos exercitados `002776ac9dc44f6ec09383edb241bfc59c532b97beb2dff310915f1af2254439`: detector Impeccable zero, Vite e esbuild PASS, Chromium sintético PASS em tabela nominal, detalhe, fechamento do painel e selo de atualidade. O job encerrou containers e rede temporários. O typecheck e os 218 testes PASS do snapshot anterior `713e929bdfa2354d0071b5cb661d9a157977e5c3a5c9e59f80d92396e5247f9a` foram reutilizados porque o código de aplicação e as fixtures não mudaram; só o runner/fluxo de QA mudou. A suíte Chromium completa após o trecho focado ainda não foi reexecutada.
+- Integração local da interface em `21a8d4467e9a6844b6aa561bb84c9b32f9bd6842` e do QA em `038e7b39543af4dc4fadb05e81994482f145119b`. Gitleaks v8.30.0 examinou `origin/main..HEAD` (4 commits, ~14 KB) sem vazamentos novos. `scripts/verify-public-release.mjs` falhou no estado atual da árvore com exigências legadas, incluindo `CODE_OF_CONDUCT.md` ausente, README/contrato runtime divergentes e varredura de arquivos privados locais; o gate público não está aprovado. O incidente de credenciais históricas continua aberto. Não houve push nem deploy.
+- Uma alteração candidata em `docker/up-local.sh` preserva o verificador atual quando se reverte código ou um deploy falha. `bash -n` e o preflight sem instalação passaram, mas o caminho de rollback real não foi exercitado; a rotação de senha e reinício dependem de coordenação dos consumidores e autorização para produção.
+
 ## Consolidação sus-analytics-web em 06/12/2026
 
 - Host `anton-254`; `/srv/projects/dm-hub` é bind do ADATA-02 UUID `0ad57764-6cdb-47c2-8c90-b21bf74164d3`. O ADATA-01 em `/srv/storage/adata-01` não é mount; a unidade física montada pelo desktop está aposentada pela política 4.7.0 e não recebeu escrita. `dm-storage` admitiu o QA no ADATA-02 sob o teto `sus-analytics` de 5 GiB e reserva de 20 GiB.
