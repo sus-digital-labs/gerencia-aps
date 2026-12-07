@@ -1,14 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { initTRPC, TRPCError } from "@trpc/server";
+import { TRPCError } from "@trpc/server";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { parse as parseCookie } from "cookie";
 import express, { type Request, type Response } from "express";
-import superjson from "superjson";
 import { ZodError } from "zod";
 import { currentApsCompetence } from "@shared/aps-competence";
-import { UNAUTHED_ERR_MSG } from "@shared/const";
 import { localReturnPath } from "@shared/local-navigation";
 import { AggregateCache } from "./cache";
 import {
@@ -43,6 +41,9 @@ import { mountReportRoutes } from "./reports";
 import { mountDedaRoutes } from "./deda";
 import { loadPecFreshness } from "./freshness";
 import { requestContext } from "./request-context";
+import { localRpc, localAuthenticated } from "./trpc";
+import { pecAgendaRouter } from "./visit-agenda";
+import { pecBoundaryRouter } from "./territory-boundaries";
 import { importSiapsQualityResults, indicatorDivergenceRequest, loadIndicatorDivergences } from "./indicator-divergences";
 import { territoryRequestSchema, loadTerritory, qualityRequestSchema, loadQuality, qualityListRequestSchema, loadQualityList,
   gamificationRequestSchema, loadGamification, loadLocalSettings, vigilanceRequestSchema, loadVigilance,
@@ -338,11 +339,8 @@ app.use("/api", (req, res, next) => {
   res.status(403).json({ code: "PASSWORD_CHANGE_REQUIRED", message: "Crie sua nova senha para continuar." });
 });
 
-const rpc = initTRPC.context<{ req: Request; res: Response }>().create({ transformer: superjson });
-const authenticated = rpc.procedure.use(({ ctx, next }) => {
-  if (!hasSession(ctx.req)) throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
-  return next();
-});
+const rpc = localRpc;
+const authenticated = localAuthenticated;
 const localRouter = rpc.router({
   auth: rpc.router({
     me: authenticated.query(({ ctx }): (LocalPrincipal & { loginMethod: "local" }) | null => ({ ...principal(ctx.req)!, loginMethod: "local" as const })),
@@ -353,9 +351,13 @@ const localRouter = rpc.router({
       return { success: true };
     }),
   }),
+  pecAgenda: pecAgendaRouter,
+  pecBoundary: pecBoundaryRouter,
 });
 export type LocalAppRouter = typeof localRouter;
-app.use("/api/trpc", createExpressMiddleware({ router: localRouter, createContext: ({ req, res }) => ({ req, res }) }));
+app.use("/api/trpc", createExpressMiddleware({ router: localRouter, createContext: ({ req, res }) => ({
+  req, res, sessionValid: hasSession(req), user: principal(req), sameOrigin,
+}) }));
 
 app.use("/api", (req, res, next) => {
   if (hasSession(req)) next();
@@ -659,6 +661,12 @@ app.get("/api/local/directory", api(async req => {
       teams: directory.teams.filter(team => authorizeResourceScope(user, resourcePath, { cnes: team.cnes, ine: team.ine }).allowed),
       nominalCnes,
     };
+  }
+  if (req.query.view === "agenda") {
+    return { ...directory, teams: user.role === "admin" ? directory.teams :
+      user.pecIdentity && hasPermission(user, "page:eventos-visita")
+        ? directory.teams.filter(team => authorizeResourceScope(user, "/local/acs/active-search", team).allowed)
+        : [], nominalCnes };
   }
   const visible = user.pecIdentity && user.generalIndicators && req.query.view !== "nominal" || user.role === "admin"
     ? directory.teams

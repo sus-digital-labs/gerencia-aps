@@ -116,6 +116,7 @@ const navigation: NavigationItem[] = [
       { name: 'Visitas e ACS', href: 'ACSManagement' },
       ...(IS_LOCAL_PEC ? [
         { name: 'Busca ativa unificada', href: '/acs/busca-ativa' },
+        { name: 'Agenda local de visitas', href: '/acs/agenda' },
         { name: 'Cidadãos Visitados', href: '/cidadaos-visitados' },
         { name: 'Desempenho por microárea', href: '/desempenho-por-microarea' },
       ] : []),
@@ -132,6 +133,10 @@ const navigation: NavigationItem[] = [
     group: 'Território e ACS',
     subItems: [
       { name: 'Mapa do Território', href: 'TerritoryMapping' },
+      ...(IS_LOCAL_PEC ? [
+        { name: 'Malha publicada', href: '/territorio/malha-publicada' },
+        { name: 'Revisar malha', href: '/territorio/malha' },
+      ] : []),
       { name: 'Remapeamento', href: 'TerritoryRemapping' },
       { name: 'Microáreas ACS', href: 'MicroareaMapping' },
       { name: 'Remapeamento inteligente', href: 'RemapeamentoInteligente' },

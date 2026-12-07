@@ -148,7 +148,7 @@ export const pecOnlyFeedbackViews: readonly FeedbackReadId[] = ["agenda", "atend
 export const superadminFeedbackViews: readonly FeedbackReadId[] = ["estabelecimentos", "microareas-distritos", "lotacoes", "escolas"];
 const superadminPaths = new Set(["/administracao/importar-dados", "/administracao/estabelecimentos-equipes-servicos",
   "/administracao/profissionais-lotacoes", "/administracao/escolas", "/administracao/microareas-distritos",
-  "/administracao/atencao", "/administracao/brasao", "/administracao/sistemas-externos"]);
+  "/administracao/atencao", "/administracao/brasao", "/administracao/sistemas-externos", "/territorio/malha"]);
 const feedbackViewByPath = new Map(Object.entries(feedbackViews).map(([id, view]) => [view.path, id as FeedbackReadId]));
 
 const reportAliases: Record<string, ReportKindKey> = {
@@ -186,6 +186,7 @@ export function screenRule(pathname: string): ScreenRule | null {
   if (path === "/vinculo-acompanhamento/acompanhamento") return { require: any("page:acompanhamento"), requiresPec: true };
   if (path === "/desempenho-por-microarea") return { require: [["page:desempenho-microarea"], ["page:cidadaos-visitados"]] };
   if (path === "/indicador" || path.startsWith("/indicador/") || path.startsWith("/indicator/")) return indicatorsScreen;
+  if (path === "/acs/agenda") return { require: any("page:eventos-visita"), requiresPec: true };
   if (path === "/acs" || path.startsWith("/acs/")) return { require: any("page:eventos-visita") };
   const report = path.match(/^\/(?:relatorios|reports)(?:\/([^/]+))?$/);
   if (report) {
@@ -193,6 +194,7 @@ export function screenRule(pathname: string): ScreenRule | null {
     const kind = reportKindFromSegment(report[1]);
     return kind ? { require: any(...reportScreen[kind]) } : null;
   }
+  if (path === "/territorio/malha-publicada") return { require: any("page:territorio-familias"), requiresPec: true };
   if (path === "/territorio" || path.startsWith("/territorio/") || path === "/territory-mapping" || path === "/territory-remapping") {
     return { require: any("page:territorio-familias") };
   }

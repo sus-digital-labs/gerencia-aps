@@ -1192,4 +1192,22 @@ INSERT INTO tb_fat_atendimento_odonto (
   (2041, 20260310, 'odo-204-1', 1, 5, 7, 5, 7, 2, 204, '1995-02-15', '99000020409', '700000009920409', 1, 1);
 
 -- 13. Permissões SELECT finais em TODAS as tabelas (obrigatório após novas tabelas!)
+-- Agenda e malha migradas: somente registros sintéticos, sem escrita da aplicação no PEC.
+ALTER TABLE tb_dim_municipio ADD COLUMN co_ibge text;
+UPDATE tb_dim_municipio SET co_ibge = '2902906' WHERE co_seq_dim_municipio = 1;
+CREATE TABLE tb_localidade (co_localidade int PRIMARY KEY, co_ibge text);
+INSERT INTO tb_localidade VALUES (1, '2902906');
+INSERT INTO tb_prof (co_seq_prof, no_civil_profissional) VALUES (501, 'ACS sintética');
+INSERT INTO tb_cbo (co_cbo, co_cbo_2002) VALUES (501, '515105');
+INSERT INTO tb_ator_papel VALUES (501, 501, 1, 'LOTACAO');
+INSERT INTO tb_lotacao VALUES (501, 501, 501, 1, 1, NULL);
+CREATE TABLE tb_cidadao_nucleo_familiar (co_cidadao bigint, co_familia bigint, nu_cnes text, nu_ine text, st_mudou_se int);
+CREATE TABLE tb_familia (co_seq_familia bigint PRIMARY KEY, nu_cnes text, nu_ine text,
+  st_familia_ainda_reside int, st_domicilio_ativo int, co_cds_domicilio bigint);
+CREATE TABLE tb_cds_domicilio (co_seq_cds_domicilio bigint PRIMARY KEY, nu_cnes text, nu_ine text, st_ativo int, st_fora_area int);
+INSERT INTO tb_cidadao_nucleo_familiar VALUES (1, 1, '9900001', '9900000001', 0);
+INSERT INTO tb_familia VALUES (1, '9900001', '9900000001', 1, 1, 1);
+INSERT INTO tb_cds_domicilio VALUES (1, '9900001', '9900000001', 1, 0);
+CREATE TABLE tb_agendamento_visita_imovel (dt_visita_marcada date, co_domicilio bigint, co_profissional bigint);
+INSERT INTO tb_agendamento_visita_imovel VALUES (DATE '2026-12-12', 1, 501);
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO sus_analytics_web_anton254;

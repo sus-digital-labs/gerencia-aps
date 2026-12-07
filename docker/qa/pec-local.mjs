@@ -7,6 +7,7 @@ import { buildOperatorVerifier } from "../../apps/backend/local/operator-auth.ts
 import { browserFlows, browserNominalFreshnessFlow } from "./lib/browser-flows.mjs";
 import { careC2C7Checks, dedaModelRuntimeChecks } from "./lib/care-c2-c7.mjs";
 import { openChromium } from "./lib/chromium.mjs";
+import { migrationChecks } from "./lib/migrations.mjs";
 import { progressiveChecks } from "./lib/progressive.mjs";
 import { origin, proxyHost, request, startApp, stopApp, until } from "./lib/harness.mjs";
 import { captureShots } from "./lib/shots.mjs";
@@ -58,7 +59,9 @@ try {
     return response.json();
   }
 
-  if (process.env.SUS_QA_BROWSER_FOCUS === "nominal-freshness") {
+  if (process.env.SUS_QA_BROWSER_FOCUS === "migration") {
+    await migrationChecks(headers.cookie);
+  } else if (process.env.SUS_QA_BROWSER_FOCUS === "nominal-freshness") {
     const cdp = await openChromium();
     ({ browser, socket } = cdp);
     await browserNominalFreshnessFlow({ ...cdp, email, password, primary, until }, true);

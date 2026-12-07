@@ -28,6 +28,7 @@ const PendingApprovalsPage = screen(() => import("./local/pending-approvals"), "
 const PecIndicatorPage = screen(() => import("./local/indicator"), "PecIndicatorPage");
 const PecAcsPage = screen(() => import("./local/acs"), "PecAcsPage");
 const PecAcsActiveSearchPage = screen(() => import("./local/acs-active-search"), "PecAcsActiveSearchPage");
+const LocalVisitAgenda = screen(() => import("./local/visit-agenda"), "LocalVisitAgenda");
 const PecReportsPage = screen(() => import("./local/reports"), "PecReportsPage");
 const FeedbackImportPage = screen(() => import("./local/territorial"), "FeedbackImportPage");
 const PecTerritorialPage = screen(() => import("./local/territorial"), "PecTerritorialPage");
@@ -48,6 +49,8 @@ const IndicatorDivergencesPage = screen(() => import("./local/indicator-divergen
 const FeedbackAdminPage = screen(() => import("./local/feedback-admin"), "FeedbackAdminPage");
 const PecTerritoryWorkspace = screen(() => import("./local/territory-workspaces"), "PecTerritoryWorkspace");
 const PecTerritoryPage = screen(() => import("./local/modules"), "PecTerritoryPage");
+const LocalBoundaryAdmin = screen(() => import("./local/territory-boundary-admin"), "LocalBoundaryAdmin");
+const PublishedBoundaryMap = screen(() => import("./local/territory-boundary-map"), "PublishedBoundaryMap");
 const PecQualityPage = screen(() => import("./local/modules"), "PecQualityPage");
 const PecVigilancePage = screen(() => import("./local/modules"), "PecVigilancePage");
 const PecWomensHealthPage = screen(() => import("./local/modules"), "PecWomensHealthPage");
@@ -119,12 +122,15 @@ export default function App() {
                 <Route path="cvat" element={<RequireScreen><PecTerritorialPage /></RequireScreen>} />
                 <Route path="acs" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
                 <Route path="acs/busca-ativa" element={<RequireScreen><PecAcsActiveSearchPage /></RequireScreen>} />
+                <Route path="acs/agenda" element={<RequireScreen><LocalVisitAgenda /></RequireScreen>} />
                 <Route path="acs/ranking" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
                 <Route path="acs/timeline" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
                 <Route path="acs/tarefas" element={<RequireScreen><PecAcsPage /></RequireScreen>} />
                 <Route path="relatorios/:report?" element={<RequireScreen><PecReportsPage /></RequireScreen>} />
                 <Route path="reports/:report?" element={<RequireScreen><PecReportsPage /></RequireScreen>} />
                 <Route path="territorio" element={<RequireScreen><PecTerritoryPage /></RequireScreen>} />
+                <Route path="territorio/malha" element={<RequireScreen><LocalBoundaryAdmin /></RequireScreen>} />
+                <Route path="territorio/malha-publicada" element={<RequireScreen><PublishedBoundaryMap /></RequireScreen>} />
                 <Route path="territorio/microareas" element={<RequireScreen><PecTerritoryPage view="microareas" /></RequireScreen>} />
                 <Route path="territorio/remapeamento" element={<RequireScreen><PecTerritoryPage view="remapping" /></RequireScreen>} />
                 <Route path="territorio/remapeamento-inteligente" element={<RequireScreen><PecTerritoryPage view="smart-remapping" /></RequireScreen>} />
