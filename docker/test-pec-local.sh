@@ -3,8 +3,9 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 [[ -z ${DOCKER_HOST:-} && $(docker context show) == default ]]
-[[ -z ${SUS_QA_BROWSER_FOCUS:-} || $SUS_QA_BROWSER_FOCUS == nominal-freshness || $SUS_QA_BROWSER_FOCUS == migration ]] ||
-  { echo "SUS_QA_BROWSER_FOCUS must be nominal-freshness or migration." >&2; exit 1; }
+[[ -z ${SUS_QA_BROWSER_FOCUS:-} || $SUS_QA_BROWSER_FOCUS == nominal-freshness ||
+  $SUS_QA_BROWSER_FOCUS == territorial-result || $SUS_QA_BROWSER_FOCUS == migration ]] ||
+  { echo "SUS_QA_BROWSER_FOCUS must be nominal-freshness, territorial-result or migration." >&2; exit 1; }
 [[ -z ${SUS_QA_SOURCE_REV:-} || $SUS_QA_SOURCE_REV == HEAD ]] ||
   { echo "SUS_QA_SOURCE_REV must be HEAD when set." >&2; exit 1; }
 deps_mount=()
@@ -122,7 +123,7 @@ source_tar |
       find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum
       mkdir node_modules
       for dep in /deps/node_modules/* /deps/node_modules/.bin; do ln -s "$dep" node_modules/; done
-      if test "$SUS_QA_BROWSER_FOCUS" != nominal-freshness; then
+      if test "$SUS_QA_BROWSER_FOCUS" != nominal-freshness && test "$SUS_QA_BROWSER_FOCUS" != territorial-result; then
         ./node_modules/.bin/tsc -p docker/tsconfig.pec-local.json --incremental false
         ./node_modules/.bin/vitest run
       fi

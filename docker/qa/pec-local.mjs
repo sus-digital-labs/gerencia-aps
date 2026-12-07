@@ -4,7 +4,7 @@ import { request as httpRequest } from "node:http";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { buildOperatorVerifier } from "../../apps/backend/local/operator-auth.ts";
-import { browserFlows, browserNominalFreshnessFlow } from "./lib/browser-flows.mjs";
+import { browserFlows, browserNominalFreshnessFlow, browserTerritorialResultFlow } from "./lib/browser-flows.mjs";
 import { careC2C7Checks, dedaModelRuntimeChecks } from "./lib/care-c2-c7.mjs";
 import { openChromium } from "./lib/chromium.mjs";
 import { migrationChecks } from "./lib/migrations.mjs";
@@ -66,6 +66,11 @@ try {
     ({ browser, socket } = cdp);
     await browserNominalFreshnessFlow({ ...cdp, email, password, primary, until }, true);
     console.log("PASS Chromium focado: acompanhamento nominal, fechamento do detalhe e selo de atualidade");
+  } else if (process.env.SUS_QA_BROWSER_FOCUS === "territorial-result") {
+    const cdp = await openChromium();
+    ({ browser, socket } = cdp);
+    await browserTerritorialResultFlow({ ...cdp, email, password, primary, until }, true);
+    console.log("PASS Chromium focado: resultado de vínculo, Escore, Percentual e Equipes");
   } else {
 
   const nurseEmail = "enfermeira@example.test";

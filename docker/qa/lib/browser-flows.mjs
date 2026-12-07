@@ -39,6 +39,49 @@ export async function browserNominalFreshnessFlow(ctx, login = false) {
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
 }
 
+export async function browserTerritorialResultFlow(ctx, login = false) {
+  const { email, password, primary, until, evaluate, see, open, click, activateTab } = ctx;
+  if (login) {
+    await open("/login");
+    await see("Use seu e-mail e senha");
+    await evaluate(`(() => {
+      const form = document.querySelector('form');
+      form.email.value = ${JSON.stringify(email)};
+      form.password.value = ${JSON.stringify(password)};
+      form.requestSubmit();
+    })()`);
+    await see("Dashboard");
+  }
+  await open(`/vinculo-acompanhamento/resultado?${primary}&competencia=2025-10`);
+  await see("Resultado Vínculo e Acompanhamento");
+  const summary = "Detalhes por escore, percentual e equipes";
+  const detail = `[...document.querySelectorAll('main details')].find(item =>
+    item.querySelector('summary')?.textContent.trim() === ${JSON.stringify(summary)})`;
+  let stableTicks = 0;
+  await until("Detalhes do resultado abertos e estáveis", async () => {
+    const state = await evaluate(`(() => { const item = ${detail};
+      if (!item) return { present: false, open: false, same: false };
+      const same = window.__qaResultDetails === item;
+      window.__qaResultDetails = item;
+      return { present: true, open: item.open, same }; })()`);
+    if (!state.present) return false;
+    if (!state.open) {
+      await click('main details > summary', summary);
+      stableTicks = 0;
+      return false;
+    }
+    stableTicks = state.same ? stableTicks + 1 : 0;
+    if (stableTicks < 8) await delay(150);
+    return stableTicks >= 8;
+  });
+  await activateTab("Escore");
+  await see("Escore consolidado");
+  await activateTab("Percentual");
+  await see("Denominador");
+  await activateTab("Equipes");
+  await until("Grade de resultados por equipe",()=>evaluate("Boolean(document.querySelector('main table[aria-label=\"Resultado por equipe\"]'))"));
+}
+
 export async function browserFlows(ctx) {
   const { origin, email, password, primary, dental, until, request, headers, api, nurseEmail, nursePassword, dentalPassword, sameUnitEmail, resetPassword, command, evaluate, see, open, click, labelledControl, activateControl, activateTab } = ctx;
   await open("/login");
@@ -365,23 +408,7 @@ export async function browserFlows(ctx) {
   await until("Ação da microárea disponível",()=>evaluate("Boolean(document.querySelector('main a[href*=\"microarea=01\"]'))"));
   await click('main a[href*="microarea=01"]');
   await until("Cadastro individual filtrado pela microárea",()=>evaluate("document.querySelector('main input[pattern]')?.value==='01'"));
-  await open(`/vinculo-acompanhamento/resultado?${primary}&competencia=2025-10`);
-  await see("Resultado Vínculo e Acompanhamento");
-  await click('main details > summary', "Detalhes por escore, percentual e equipes");
-  await activateTab("Escore").catch(async error => {
-    const state = await evaluate(`({path: location.pathname,
-      detailsOpen: [...document.querySelectorAll('main details')].find(item =>
-        item.querySelector('summary')?.textContent.trim() === 'Detalhes por escore, percentual e equipes')?.open ?? null,
-      tabs: [...document.querySelectorAll('main [role="tab"]')].map(item => ({
-        label: item.textContent.trim(), visible: item.getClientRects().length > 0,
-        selected: item.getAttribute('aria-selected')}))})`);
-    throw new Error(`${error.message}: ${JSON.stringify(state)}`);
-  });
-  await see("Escore consolidado");
-  await activateTab("Percentual");
-  await see("Denominador");
-  await activateTab("Equipes");
-  await until("Grade de resultados por equipe",()=>evaluate("Boolean(document.querySelector('main table[aria-label=\"Resultado por equipe\"]'))"));
+  await browserTerritorialResultFlow(ctx);
   await open("/administracao/importar-dados");
   await see("Importar CSV público");
   await see("Importar complementos JSON");
