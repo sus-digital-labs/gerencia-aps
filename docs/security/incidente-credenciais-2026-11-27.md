@@ -2,6 +2,12 @@
 
 **Situação: ABERTO.** Detectado em 27/11/2026 durante a missão Impeccable. Nenhum valor aparece neste documento, em logs ou em capturas.
 
+## Execução coordenada em 06/12/2026
+
+- A sessão responsável pela Gerência APS rotacionou seu `superadmin.passwordHash` e `sessionSecret`, recriou o container e comprovou login novo, senha antiga `401`, JWT pré-rotação rejeitado, `/readyz=200` e serviço Healthy. A outra conta local e o PEC foram preservados. O proxy NPM `27.conf` ainda aponta `8082`.
+- O SUS Analytics Web gerou uma senha **distinta** em `/home/anton/.config/sus-analytics-web-anton254/operator-password` (modo `0600`, 65 bytes) e instalou o verificador privado `superadmin-d359347fadcbbcd7874dc7e1.json` no serviço `127.0.0.1:18185`. Login novo `204`, senha antiga compartilhada `401`, sessão pré-rotação revogada. `/healthz` e `/readyz` `200`. O rollback real de código para o artefato anterior manteve o verificador novo e rejeitou a senha antiga; o candidato foi reinstalado Healthy. [Evidência](../continuity/VALIDATION.md#instalação-rotacionada-e-prova-de-retorno-em-06122026).
+- O arquivo compartilhado antigo permanece preservado como evidência para consumidores ainda não confirmados; não o restaurar em nenhum rollback. Banco e-SUS Feedback, `sudo`, Partner Sync, `sync_readonly`, chave de conexão PEC, outros usos da senha compartilhada e histórico público ainda precisam de investigação e rotação pelos responsáveis. **Não publicar nem reescrever refs enquanto esse escopo não estiver coordenado.** A seção seguinte registra o checkpoint anterior à rotação.
+
 ## Preparação de rotação em 06/12/2026 — sem execução
 
 ### Consumidores e prova atual
