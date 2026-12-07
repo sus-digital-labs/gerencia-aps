@@ -57,7 +57,7 @@ No ANTON-254, com a cópia `pec-anton223-db` ativa na rede Docker privada `pec-a
 bash docker/up-local.sh
 ```
 
-A aplicação abre na [página de login local](http://127.0.0.1:18185/login). Use as credenciais padrão do superadmin. O launcher lê `shared_superadmin_user_email.txt` e `shared_admin_user_password.txt` em `/srv/projects/dm-hub/secrets/` e monta apenas um verificador criptográfico no container da aplicação. Para usar outra porta no host, defina `SUS_ANALYTICS_PORT` ao executar o launcher.
+A aplicação abre na [página de login local](http://127.0.0.1:18185/login). O launcher lê o e-mail do operador em `/srv/projects/dm-hub/secrets/shared_superadmin_user_email.txt` e exige uma senha exclusiva em `/home/anton/.config/sus-analytics-web-anton254/operator-password` (arquivo regular do operador, modo `0600`). Ele monta apenas o verificador criptográfico no container da aplicação. A senha compartilhada antiga está comprometida e não é aceita pelo procedimento novo de instalação. Para usar outra porta no host, defina `SUS_ANALYTICS_PORT` ao executar o launcher.
 
 O launcher usa a imagem local `node:24-bookworm-slim`, provisiona a credencial exclusiva do banco local, compila a interface original de `apps/frontend` dentro do Docker quando o código muda e espera a confirmação da origem em `/readyz`. O projeto Docker `sus-analytics-web-anton254` tem nome, volumes, configuração privada e rede de ingresso próprios. O serviço volta a subir após reinício do Docker.
 

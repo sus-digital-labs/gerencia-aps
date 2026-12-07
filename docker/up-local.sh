@@ -245,10 +245,13 @@ if [[ ${SUS_ANALYTICS_ROLLBACK:-0} == 1 ]]; then
   printf 'Voltando para %s%s.\n' "$SUS_ANALYTICS_APP_VOLUME" "${SUS_ANALYTICS_ARTIFACT_VOLUME:+ + $SUS_ANALYTICS_ARTIFACT_VOLUME}"
 else
   superadmin_email=/srv/projects/dm-hub/secrets/shared_superadmin_user_email.txt
-  superadmin_password=/srv/projects/dm-hub/secrets/shared_admin_user_password.txt
-  for file in "$superadmin_email" "$superadmin_password"; do
-    [[ -f $file && ! -L $file && -r $file && -s $file ]] || die "Credencial padrão indisponível: ${file##*/}"
-  done
+  superadmin_password="$SUS_ANALYTICS_STATE_DIR/operator-password"
+  [[ -f $superadmin_email && ! -L $superadmin_email && -r $superadmin_email && -s $superadmin_email ]] ||
+    die 'E-mail do operador indisponível.'
+  [[ -f $superadmin_password && ! -L $superadmin_password && -O $superadmin_password &&
+    -s $superadmin_password && $(stat -c %a -- "$superadmin_password") == 600 &&
+    $(stat -c %s -- "$superadmin_password") -ge 32 ]] ||
+    die 'Crie uma senha exclusiva forte do SUS Analytics em operator-password com modo 0600 antes da instalação.'
   previous_mount=()
   if [[ $previous_auth == "$SUS_ANALYTICS_STATE_DIR"/superadmin-*.json && -f $previous_auth && ! -L $previous_auth ]]; then
     previous_mount+=(--mount "type=bind,source=$previous_auth,target=/run/previous-verifier,readonly")
