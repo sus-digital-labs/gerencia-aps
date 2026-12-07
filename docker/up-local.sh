@@ -211,13 +211,14 @@ pending_auth=
 owned_auth=
 deployment_record=
 artifact_record=
+fallback_record=
 owned_manifest=
 owned_manifest_sha=
 cleanup() {
   if [[ -n $build_cache ]]; then scratch_remove "$build_cache" || :; fi
   if $owned_release; then scratch_remove "$SUS_ANALYTICS_APP_VOLUME" || :; fi
   if $owned_artifact && [[ -n ${SUS_ANALYTICS_ARTIFACT_VOLUME:-} ]]; then scratch_remove "$SUS_ANALYTICS_ARTIFACT_VOLUME" || :; fi
-  for file in "$pending_auth" "$owned_auth" "$deployment_record" "$artifact_record" "$owned_manifest" "$owned_manifest_sha"; do
+  for file in "$pending_auth" "$owned_auth" "$deployment_record" "$artifact_record" "$fallback_record" "$owned_manifest" "$owned_manifest_sha"; do
     if [[ -n $file ]]; then rm -f -- "$file"; fi
   done
 }
@@ -228,9 +229,13 @@ rollback_state=()
 if [[ ${SUS_ANALYTICS_ROLLBACK:-0} == 1 ]]; then
   [[ -r $rollback_record ]] || die 'Não há versão anterior guardada para voltar.'
   mapfile -t rollback_state <"$rollback_record"
-  [[ ${rollback_state[0]:-} =~ ^$project_name-release-[0-9a-f]{20}$ && -r ${rollback_state[1]:-} ]] || die 'Registro da versão anterior inválido.'
+  [[ ${rollback_state[0]:-} =~ ^$project_name-release-[0-9a-f]{20}$ ]] || die 'Registro da versão anterior inválido.'
+  # Reverter código nunca deve reativar uma senha antiga. O verificador atual é a fronteira de segurança.
+  [[ $previous_auth == "$SUS_ANALYTICS_STATE_DIR"/superadmin-*.json && -f $previous_auth &&
+    ! -L $previous_auth && -O $previous_auth && $(stat -c %a -- "$previous_auth") == 600 ]] ||
+    die 'O verificador atual precisa estar disponível para voltar a versão.'
   validate_release_volume "${rollback_state[0]}"
-  export SUS_ANALYTICS_APP_VOLUME="${rollback_state[0]}" SUS_ANALYTICS_AUTH_FILE="${rollback_state[1]}"
+  export SUS_ANALYTICS_APP_VOLUME="${rollback_state[0]}" SUS_ANALYTICS_AUTH_FILE="$previous_auth"
   if [[ -n ${rollback_state[2]:-} ]]; then
     validate_artifact_volume "${rollback_state[2]}"
     export SUS_ANALYTICS_ARTIFACT_VOLUME="${rollback_state[2]}"
@@ -601,25 +606,43 @@ if [[ $project_name == sus-analytics-web-anton254 ]]; then
 fi
 
 if ! "${compose[@]}" up -d --wait --wait-timeout 85; then
-  if [[ $previous =~ ^$project_name-release-[0-9a-f]{20}$ && -r $previous_auth ]] &&
+  # Se o deploy trouxe uma credencial nova, manter seu verificador mesmo ao voltar o código.
+  fallback_auth=$SUS_ANALYTICS_AUTH_FILE
+  fallback_restored=0
+  owned_auth=
+  if [[ $previous =~ ^$project_name-release-[0-9a-f]{20}$ && -r $fallback_auth ]] &&
       docker volume inspect "$previous" >/dev/null 2>&1; then
     if [[ -n $previous_artifact ]]; then
       build_compose_cmd 1
-      SUS_ANALYTICS_PORT="${previous_port:-${SUS_ANALYTICS_PORT:-}}" \
-        SUS_ANALYTICS_APP_VOLUME="$previous" SUS_ANALYTICS_AUTH_FILE="$previous_auth" \
-        SUS_ANALYTICS_ARTIFACT_VOLUME="$previous_artifact" "${compose[@]}" up -d --wait --wait-timeout 85 ||
+      if SUS_ANALYTICS_PORT="${previous_port:-${SUS_ANALYTICS_PORT:-}}" \
+        SUS_ANALYTICS_APP_VOLUME="$previous" SUS_ANALYTICS_AUTH_FILE="$fallback_auth" \
+        SUS_ANALYTICS_ARTIFACT_VOLUME="$previous_artifact" "${compose[@]}" up -d --wait --wait-timeout 85; then
+        fallback_restored=1
+      else
         printf '%s\n' 'A versão anterior também ficou indisponível.' >&2
+      fi
     else
       build_compose_cmd 0
       unset SUS_ANALYTICS_ARTIFACT_VOLUME
-      SUS_ANALYTICS_PORT="${previous_port:-${SUS_ANALYTICS_PORT:-}}" \
-        SUS_ANALYTICS_APP_VOLUME="$previous" SUS_ANALYTICS_AUTH_FILE="$previous_auth" \
-        "${compose[@]}" up -d --wait --wait-timeout 85 ||
+      if SUS_ANALYTICS_PORT="${previous_port:-${SUS_ANALYTICS_PORT:-}}" \
+        SUS_ANALYTICS_APP_VOLUME="$previous" SUS_ANALYTICS_AUTH_FILE="$fallback_auth" \
+        "${compose[@]}" up -d --wait --wait-timeout 85; then
+        fallback_restored=1
+      else
         printf '%s\n' 'A versão anterior também ficou indisponível.' >&2
+      fi
     fi
   elif [[ $previous != "$SUS_ANALYTICS_APP_VOLUME" || $previous_artifact != "${SUS_ANALYTICS_ARTIFACT_VOLUME:-}" ]]; then
     "${compose[@]}" rm --stop --force app
-    if $legacy_active; then docker start "$legacy_container" >/dev/null; fi
+    if $legacy_active && [[ $fallback_auth == "$previous_auth" ]]; then docker start "$legacy_container" >/dev/null; fi
+  fi
+  if [[ $fallback_restored == 1 && $previous_auth != "$fallback_auth" ]]; then
+    # A recuperação de código só é durável se o registro ativo também apontar
+    # para o verificador novo. Não deixar a próxima reversão remontar o antigo.
+    fallback_record=$(mktemp -- "$SUS_ANALYTICS_STATE_DIR/.active-release-XXXXXXXX")
+    printf '%s\n%s\n%s\n%s\n' "$previous" "$fallback_auth" "$previous_artifact" "$previous_manifest" >"$fallback_record"
+    mv -T -- "$fallback_record" "$previous_release"
+    fallback_record=
   fi
   die 'A aplicação não confirmou a conexão com o PEC local.'
 fi

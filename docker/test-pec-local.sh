@@ -5,6 +5,8 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 [[ -z ${DOCKER_HOST:-} && $(docker context show) == default ]]
 [[ -z ${SUS_QA_BROWSER_FOCUS:-} || $SUS_QA_BROWSER_FOCUS == nominal-freshness || $SUS_QA_BROWSER_FOCUS == migration ]] ||
   { echo "SUS_QA_BROWSER_FOCUS must be nominal-freshness or migration." >&2; exit 1; }
+[[ -z ${SUS_QA_SOURCE_REV:-} || $SUS_QA_SOURCE_REV == HEAD ]] ||
+  { echo "SUS_QA_SOURCE_REV must be HEAD when set." >&2; exit 1; }
 deps_mount=()
 if [[ -n ${SUS_ANALYTICS_DEPS_BIND:-} ]]; then
   # Reuse an existing checkout cache read-only when the deployed release has a different lockfile.
@@ -85,10 +87,24 @@ done
 docker exec -i "$database" psql -X -U postgres -d esus -q -v ON_ERROR_STOP=1 -v "fixture_password=$fixture_password" < docker/qa/pec-local.sql
 docker exec -i "$database" psql -X -U postgres -d esus -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE pg96_test;"
 
-git ls-files -z --cached --others --exclude-standard -- package.json pnpm-lock.yaml tsconfig.json \
-  vite.config.ts vitest.config.ts drizzle apps shared docker/tsconfig.pec-local.json \
-  docker/vite.pec-local.ts docker/qa/pec-local.mjs docker/qa/lib ':(exclude,glob)**/.env*' |
-  sort -zu | tar --null -T - -cf - |
+source_tar() {
+  if [[ ${SUS_QA_SOURCE_REV:-} == HEAD ]]; then
+    # A fonte do candidato vem do commit, preservando o WIP do checkout.
+    if git ls-tree -r --name-only HEAD -- apps shared docker/qa | rg '(^|/)\.env[^/]*$|(^|/)secrets(/|$)' >/dev/null; then
+      echo 'O commit contém arquivo privado na fonte do QA.' >&2
+      return 1
+    fi
+    git archive --format=tar HEAD -- package.json pnpm-lock.yaml tsconfig.json \
+      vite.config.ts vitest.config.ts drizzle apps shared docker/tsconfig.pec-local.json \
+      docker/vite.pec-local.ts docker/qa/pec-local.mjs docker/qa/lib
+  else
+    git ls-files -z --cached --others --exclude-standard -- package.json pnpm-lock.yaml tsconfig.json \
+      vite.config.ts vitest.config.ts drizzle apps shared docker/tsconfig.pec-local.json \
+      docker/vite.pec-local.ts docker/qa/pec-local.mjs docker/qa/lib ':(exclude,glob)**/.env*' |
+      sort -zu | tar --null -T - -cf -
+  fi
+}
+source_tar |
   docker run --rm -i --pull never --name "$job-app" --network "$job" --cpus 2 --memory 3g --shm-size 256m \
     --log-driver local --log-opt max-size=2m --log-opt max-file=2 -e "SUS_QA_RELEASE_MODE=$release_mode" \
     -e "SUS_QA_BROWSER_FOCUS=${SUS_QA_BROWSER_FOCUS:-}" \
