@@ -646,6 +646,16 @@ if ! "${compose[@]}" up -d --wait --wait-timeout 85; then
     printf '%s\n%s\n%s\n%s\n' "$previous" "$fallback_auth" "$previous_artifact" "$previous_manifest" >"$fallback_record"
     mv -T -- "$fallback_record" "$previous_release"
     fallback_record=
+  elif [[ $fallback_restored != 1 && $previous_auth != "$fallback_auth" ]]; then
+    # Um erro anterior à recriação pode ter deixado o processo antigo saudável,
+    # ainda aceitando a senha exposta. Falhar fechado até corrigir a rotação.
+    mounted_auth=$(docker inspect "$project_name-app-1" --format \
+      '{{range .Mounts}}{{if eq .Destination "/run/secrets/operator_login"}}{{.Source}}{{end}}{{end}}' 2>/dev/null || :)
+    if [[ $mounted_auth == "$previous_auth" ]]; then
+      docker stop "$project_name-app-1" >/dev/null ||
+        die 'A rotação falhou e o container antigo precisa ser parado manualmente para bloquear a senha exposta.'
+      printf '%s\n' 'O container anterior foi parado para não reativar a senha exposta.' >&2
+    fi
   fi
   die 'A aplicação não confirmou a conexão com o PEC local.'
 fi
