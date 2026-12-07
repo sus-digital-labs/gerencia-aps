@@ -94,7 +94,7 @@ source_tar() {
       echo 'O commit contém arquivo privado na fonte do QA.' >&2
       return 1
     fi
-    git archive --format=tar HEAD -- package.json pnpm-lock.yaml tsconfig.json \
+    git -c core.autocrlf=false archive --format=tar HEAD -- package.json pnpm-lock.yaml tsconfig.json \
       vite.config.ts vitest.config.ts drizzle apps shared docker/tsconfig.pec-local.json \
       docker/vite.pec-local.ts docker/qa/pec-local.mjs docker/qa/lib
   else
