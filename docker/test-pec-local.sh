@@ -116,7 +116,8 @@ source_tar |
     -e SUS_PEC_USER=sus_analytics_web_anton254 \
     mcr.microsoft.com/playwright:v1.59.1-noble sh -euc '
       tar -xf -
-      cmp -s pnpm-lock.yaml /deps/pnpm-lock.yaml || { echo "Dependências do volume diferem do lockfile." >&2; exit 1; }
+      node -e '\''const fs=require("node:fs"); const normalized=p=>fs.readFileSync(p,"utf8").replace(/\r\n/g,"\n"); if(normalized("pnpm-lock.yaml")!==normalized("/deps/pnpm-lock.yaml")) process.exit(1)'\'' ||
+        { echo "Dependências do volume diferem do lockfile." >&2; exit 1; }
       printf "SHA256 dos arquivos exercitados: "
       find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum
       mkdir node_modules

@@ -156,7 +156,12 @@ lockfile_matches_volume() {
   docker run --rm --pull never --network none \
     --mount "type=volume,source=$vol,target=/app,readonly" \
     --mount "type=bind,source=$PWD/pnpm-lock.yaml,target=/tmp/pnpm-lock.yaml,readonly" \
-    "$image" sh -euc 'test -d /app/node_modules && cmp -s /app/pnpm-lock.yaml /tmp/pnpm-lock.yaml' >/dev/null 2>&1
+    "$image" node -e '
+      const fs = require("node:fs");
+      const canonical = path => fs.readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+      if (!fs.statSync("/app/node_modules").isDirectory() ||
+        canonical("/app/pnpm-lock.yaml") !== canonical("/tmp/pnpm-lock.yaml")) process.exit(1);
+    ' >/dev/null 2>&1
 }
 
 mapfile -d '' -t files < <(
