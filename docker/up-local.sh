@@ -178,6 +178,17 @@ mapfile -d '' -t source_files < <(
     docker/vite.pec-local.ts docker/tsconfig.pec-local.json ':(exclude,glob)**/.env*' | sort -zu
 )
 source_tree_sha256=$(printf '%s\0' "${source_files[@]}" | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+artifact_source_rev=${SUS_ANALYTICS_ARTIFACT_SOURCE_REV:-}
+if [[ -n $artifact_source_rev ]]; then
+  [[ $artifact_source_rev == HEAD && -n ${SUS_ANALYTICS_ARTIFACT_VOLUME:-} ]] ||
+    die 'A revisão do artefato precisa ser HEAD com um volume de artefato explícito.'
+  # O gate pode exportar HEAD enquanto o checkout contém WIP alheio. Registre a
+  # árvore realmente compilada, não o conteúdo sujo que o launcher não usará.
+  source_tree_sha256=$(git -c core.autocrlf=false archive --format=tar HEAD -- \
+    package.json pnpm-lock.yaml tsconfig.json vite.config.ts vitest.config.ts drizzle \
+    apps shared docker/tsconfig.pec-local.json docker/vite.pec-local.ts \
+    docker/qa/pec-local.mjs docker/qa/lib | sha256sum | cut -d' ' -f1)
+fi
 fingerprint=$(
   { printf '%s\n' "$image_id" storage=adata; printf '%s\0' "${files[@]}" | xargs -0 sha256sum; } |
     sha256sum | cut -c 1-20
@@ -537,6 +548,7 @@ write_manifest() {
     -e MANIFEST_GIT_BRANCH="$git_branch" \
     -e MANIFEST_GIT_DIRTY="$git_dirty" \
     -e MANIFEST_SOURCE_SHA="$source_tree_sha256" \
+    -e MANIFEST_ARTIFACT_SOURCE_REV="$artifact_source_rev" \
     -e MANIFEST_BASE_IMAGE="$image" \
     -e MANIFEST_BASE_IMAGE_ID="$image_id" \
     -e MANIFEST_BASE_IMAGE_DIGEST="$image_repo_digest" \
@@ -570,6 +582,7 @@ const manifest = {
   git_branch: process.env.MANIFEST_GIT_BRANCH,
   git_dirty: Number.parseInt(process.env.MANIFEST_GIT_DIRTY ?? "0", 10),
   source_tree_sha256: process.env.MANIFEST_SOURCE_SHA,
+  artifact_source_rev: process.env.MANIFEST_ARTIFACT_SOURCE_REV || null,
   base_image: process.env.MANIFEST_BASE_IMAGE,
   base_image_id: process.env.MANIFEST_BASE_IMAGE_ID,
   base_image_repo_digest: process.env.MANIFEST_BASE_IMAGE_DIGEST || null,
