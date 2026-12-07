@@ -1,5 +1,9 @@
 # Handoff da entrega local
 
+## Sinal de corte após preflight do proxy 27
+
+O Host real `sentinel.dmtechnology.com.br` foi acrescentado à allowlist privada do SUS, mantendo `esus-aps-360.dmpec.com.br`; arquivo `deda-compose.yml` em modo `0600`. Após recriação controlada, o serviço continua Healthy com o mesmo artefato e o mesmo verificador rotacionado. O NPM alcança `http://sus-analytics-web-anton254-app-1:3000` pela rede compartilhada `dm-core-net`: `/readyz=200` com Host e `X-Forwarded-Proto: https`; login novo `204`, senha antiga `401`, páginas e APIs de agenda/malha `200`, Host desconhecido `421`, origem forjada `403`, consulta sem sessão `401`. O proxy 27 continua em `host.docker.internal:8082`; a coordenação pode agora trocar seu upstream para o nome de container e porta 3000, reconfirmando o volume privado da Gerência no corte. [Gate focado](VALIDATION.md#preflight-do-proxy-27-em-06122026).
+
 ## Estado instalado em 06/12/2026, após rotação
 
 O destino `sus-analytics-web` serve em `127.0.0.1:18185` o `release-cdc58bb1d6c111f630a8` com `artifact-7242aebd7c49f179761e`, derivado do commit exato `7242aebd7c49f179761e61a25283b738eebab2c7` (gate Docker: 226 testes aprovados/6 pulados, typecheck, build, API e Chromium sintéticos). O launcher seguro foi integrado depois, em `348c029ab8d09bcbbdc0b78e536a511b15569925`. Container Healthy; `/healthz`, `/readyz` e `/login` 200; login da senha exclusiva 204, senha antiga 401 e sessão anterior revogada. A senha exclusiva fica em `/home/anton/.config/sus-analytics-web-anton254/operator-password`, modo 0600; recuperar seu valor somente no host privado. O rollback real ao `artifact-aef8d0b042c5cd34615b` preservou o verificador novo, e a reinstalação do candidato foi Healthy. [Prova](VALIDATION.md#instalação-rotacionada-e-prova-de-retorno-em-06122026).
