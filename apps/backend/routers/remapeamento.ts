@@ -1194,3 +1194,4 @@ function calcularStatusPnab(totalFamilias: number, totalCidadaos: number): strin
   if (totalFamilias < 20) return "baixa_cobertura";
   return "normal";
 }
+

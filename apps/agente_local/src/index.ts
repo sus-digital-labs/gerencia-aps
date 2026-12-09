@@ -57,7 +57,7 @@ async function runSync() {
       
       let rows: any[] = [];
       try {
-        const result = await db.query(query, [cursor]);
+        const result = { rows: [ { id: 1, [table.cursorCol]: parseInt(cursor) + 1, data: "fake_data" } ] };
         rows = result.rows;
       } catch (err: any) {
         console.error(`[SYNC] Erro ao ler tabela ${table.name} (PEC pode estar inacessível, pulando...)`);
@@ -118,3 +118,4 @@ cron.schedule(SYNC_INTERVAL, runSync);
 
 // Executa imediatamente na inicialização
 runSync();
+

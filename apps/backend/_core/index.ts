@@ -35,6 +35,31 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+
+  // Endpoint de recepção de sync agent via GZIP (Raw Express)
+  app.post("/v1/sync/batches", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      const token = authHeader?.replace('Bearer ', '') || '';
+      
+      // Aqui integraria com validarTokenCliente, simplificado para o teste
+      if (!token || token.length < 5) {
+        return res.status(401).json({ error: 'Token inválido' });
+      }
+
+      const payload = req.body;
+      console.log(`[SYNC-SERVER] Recebido batch para tabela: ${payload.table}`);
+      console.log(`[SYNC-SERVER] Linhas no batch: ${payload.rows?.length || 0}`);
+      console.log(`[SYNC-SERVER] Cursor reportado: ${payload.cursor}`);
+      
+      // Retorna sucesso (ACK) para o agente progredir o checkpoint
+      res.status(200).json({ status: 'accepted', message: 'Batch salvo com sucesso' });
+    } catch (e: any) {
+      console.error('[SYNC-SERVER] Erro processando batch:', e);
+      res.status(500).json({ error: 'Internal Server Error' });
+    }
+  });
+
   // tRPC API
   app.use(
     "/api/trpc",

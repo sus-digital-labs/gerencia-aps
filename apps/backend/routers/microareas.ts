@@ -514,3 +514,4 @@ function getMockAcs() {
     { id: 5, nomeAcs: "Lucia Mendes", cnsAcs: "567890123456789", idadeAcs: 61, anosExperiencia: 15, capacidadeMaxFamilias: 300, capacidadeMaxCidadaos: 500, ativo: true, cnes: null, ine: null, latDomicilio: null, lngDomicilio: null, createdAt: new Date(), updatedAt: new Date() },
   ];
 }
+

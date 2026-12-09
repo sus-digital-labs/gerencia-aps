@@ -17,6 +17,7 @@ import {
   Settings, LogOut, Menu, X, ChevronRight, Activity, MapPin, Bell, Heart, Bug
 } from 'lucide-react';
 import GlobalSearchBar from './GlobalSearchBar';
+import { SaudeBrasil360Logo } from '@/components/brand/SaudeBrasil360Logo';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const navigation = [
@@ -99,16 +100,13 @@ export default function Layout({ children }: LayoutProps) {
         } ${isCollapsed ? 'lg:w-20' : 'lg:w-64'} w-64`}
       >
         <div className="flex flex-col h-full">
+          <div className="sb360-ribbon h-1 w-full shrink-0" />
           {/* Logo */}
-          <div className={`flex items-center h-16 px-4 border-b ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center">
-              <Activity className="w-6 h-6 text-white" />
-            </div>
-            {!isCollapsed && (
-              <div>
-                <h1 className="font-black text-gray-900">SUS Analytics</h1>
-                <p className="text-[10px] text-gray-500">Previne Brasil</p>
-              </div>
+          <div className={`flex items-center h-16 px-4 border-b ${isCollapsed ? 'justify-center px-2' : 'gap-3'}`}>
+            {isCollapsed ? (
+              <SaudeBrasil360Logo variant="symbol" className="w-9 h-9" />
+            ) : (
+              <SaudeBrasil360Logo variant="principal" className="w-[148px]" />
             )}
             <Button
               variant="ghost"
@@ -143,7 +141,7 @@ export default function Layout({ children }: LayoutProps) {
                       {!isCollapsed && (
                         <div className="flex-1">
                           <span className={`font-medium ${active || isSubActive ? 'text-blue-600' : ''}`}>{item.name}</span>
-                          <p className="text-[10px] text-gray-400 line-clamp-1">{item.description}</p>
+                          <p className="text-xs text-muted-foreground line-clamp-1">{item.description}</p>
                         </div>
                       )}
                       {!isCollapsed && (active || isSubActive) && (
@@ -247,12 +245,7 @@ export default function Layout({ children }: LayoutProps) {
             <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
               <Menu className="w-5 h-5" />
             </Button>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
-                <Activity className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-bold text-gray-800">SUS Analytics</span>
-            </div>
+            <SaudeBrasil360Logo variant="principal" className="w-[128px]" />
             <div className="flex items-center gap-2">
               <GlobalSearchBar />
               {user && (
